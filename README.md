@@ -35,7 +35,8 @@ Board Pack   | ExecSummary | Analysis Services   | SSAS-01  | Finance       Boar
              | Finance     | SQL Server database | SQL-01   | FinanceDW     Finance reads the SQL database FinanceDW
              | Finance     | Analysis Services   | SSAS-01  | Sales         Finance reads the cube Sales
 Ops Extract  |             | SQL Server database | SQL-01   | SalesDW       a report with no cube reads the database directly
-Budget       | Budget      |                     |          |               a report row with only a cube is fine
+Budget       | Budget      | Analysis Services   | SSAS-01  |               cube type, no database: just "Budget uses the cube Budget"
+Finance Pack |             | File                | FS-01    |               no database: Finance Pack reads the grouped source "File"
 ```
 
 - **Cube + Database:** the cube reads from that database. **Report + Cube:** the report uses the cube.
@@ -48,6 +49,13 @@ Budget       | Budget      |                     |          |               a re
 - **A blank Source Type** whose Database matches a cube name is treated as that cube.
 - **Every other source** is identified by Source Type + Server + Database, so a SQL database called
   *Inventory* is never confused with the cube *Inventory*.
+- **No Database on the row:** the source is the **Source Type itself**, grouped. Every *File* row
+  with no database points at one *File* source, every *SharePoint list* row at one *SharePoint list*
+  source, and so on, with the servers listed as details. So a report that reads a file is never lost.
+  The one exception: a row with a Cube whose Source Type is a cube type and no Database just says the
+  report uses that cube.
+- **Only rows with nothing to link are skipped:** no Cube, and no Report with a Source Type or
+  Database. The Overview's data notes list them by sheet and row number.
 - **Reports and cubes are separate:** a report called *Sales* is not the cube *Sales*.
 - **Names are compared ignoring case and surrounding spaces.** Repeated rows count once.
 
@@ -218,8 +226,9 @@ Report 1──* ReportNode *──1 Node 1──* NodeDependency *──1 Node
                                     (NodeID reads from SourceNodeID)
 ```
 
-A **Node** is a cube (`NodeKind = 'Cube'`, identified by name) or another source
-(`NodeKind = 'Source'`, identified by ObjectType + ServerName + Name). `ObjectType` is the Source
+A **Node** is a cube (`NodeKind = 'Cube'`, identified by name), another source
+(`NodeKind = 'Source'`, identified by ObjectType + ServerName + Name), or a grouped source type for
+rows with no Database (`NodeKind = 'Group'`, Name = ObjectType = the Source Type). `ObjectType` is the Source
 Type; cubes carry the cube label used in your data (e.g. *Analysis Services*).
 
 | View | What it gives |
@@ -247,7 +256,8 @@ Report rows with a cube and its source, or with only a cube · a report reading 
 directly · a report named like a cube · cubes used only by other cubes · a cube that only appears
 as a source · a SQL database named like a cube · a blank Source Type pointing at a cube · a chain
 of four cubes over a SQL database · a diamond (shared source) · a circular reference · an unused
-cube · repeated rows, a case-only duplicate and stray spaces. Details are in the workbook's README
+cube · File and SharePoint sources with no database (grouped by Source Type) · a cube-type row with
+no database · a row with nothing to link · repeated rows, a case-only duplicate and stray spaces. Details are in the workbook's README
 sheet and `tools/sample_data.py`. `tests/messy_fixtures.py` also builds export-style workbooks
 (1,440 rows on one sheet, wrong used range, title row, merged cells, grouped rows).
 

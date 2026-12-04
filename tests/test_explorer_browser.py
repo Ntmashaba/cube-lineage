@@ -23,7 +23,7 @@ sys.path.insert(0, os.path.join(ROOT, "tools"))
 sys.path.insert(0, HERE)
 import lineage_reference as ref  # noqa: E402
 from messy_fixtures import make_messy_workbooks  # noqa: E402
-from sample_data import ROWS  # noqa: E402
+from sample_data import REPORT_ROWS, ROWS  # noqa: E402
 
 HTML = os.path.join(ROOT, "html-explorer", "lineage-explorer.html")
 XLSX = os.path.join(ROOT, "data", "cube_lineage_sample.xlsx")
@@ -76,6 +76,14 @@ def open_and_build(browser, path, errors, viewport=(1500, 900), before_build=Non
     page.wait_for_selector("#explorer:not(.hidden)")
     page.wait_for_timeout(300)
     return page
+
+
+def only_types(page, keys, box="#typeChips"):
+    """Show exactly these source types (lower-case type keys)."""
+    page.click("#btnAllTypes" if box == "#typeChips" else "#btnAllTypes2")
+    for t in page.eval_on_selector_all(f"{box} input", "els => els.map(e => e.dataset.type)"):
+        if t not in keys:
+            page.uncheck(f'{box} input[data-type="{t}"]')
 
 
 def cy_count(page, sel):
@@ -138,7 +146,7 @@ def test_levels_links_snapshots(browser, errors, shot):
     txt = page.inner_text("#details").lower()
     assert "board pack uses executivesummary" in txt and "“reports” row 16" in txt, txt
     # an arrow through hidden types
-    page.uncheck('#typeChips input[data-type="analysis services"]')
+    only_types(page, [SQL])
     page.evaluate("""() => { const cy = window.__lineage.state.cy;
         cy.edges().filter(e => e.target().data('label') === 'Board Pack' && e.source().data('label').startsWith('HRDB'))[0].emit('tap'); }""")
     txt = page.inner_text("#details").lower()
@@ -215,8 +223,25 @@ def main():
         assert page.evaluate("!!window.cytoscapeDagre")
         shot(page, "2_whole_map.png")
 
-        # 2. Source Type filter: only SQL Server databases -> what each report ultimately reads
-        page.uncheck('#typeChips input[data-type="analysis services"]')
+        # 2. Rows with no Database are grouped under their Source Type, nothing is lost
+        page.click('#viewSwitch button[data-view="overview"]')
+        notes = page.inner_text("#dataNotes")
+        skipped_row = len(REPORT_ROWS) + 1
+        assert "grouped under their Source Type: File (3 rows), SharePoint list (1 row)" in notes, notes
+        assert f"1 row skipped" in notes and f"“Reports” row {skipped_row}" in notes, notes
+        page.click('#viewSwitch button[data-view="explorer"]')
+        page.click("#tabReport")
+        page.fill("#search", "finance pack")
+        page.click("#list .item[data-key]")
+        txt = page.inner_text("#details").lower()
+        assert "file" in txt and "fs-01, fs-02" in txt, txt
+        page.fill("#search", "")
+        page.click("#tabCube")
+        page.click("#btnAll")
+        print("  rows with no Database kept, grouped as 'File' / 'SharePoint list'; the skipped row is listed")
+
+        # 3. Source Type filter: only SQL Server databases -> what each report ultimately reads
+        only_types(page, [SQL])
         check_sources(page, "filter = SQL Server database only", expected_sources(types=[SQL]))
         n_nodes = cy_count(page, "node.cube")
         assert n_nodes == 5, n_nodes
@@ -242,8 +267,8 @@ def main():
         assert page.eval_on_selector_all("#ovTable tr", "els => els.length") - 1 == sum(len(v) for v in expected_sources().values())
         page.click('#viewSwitch button[data-view="explorer"]')
 
-        # 3. Only cubes
-        page.uncheck(f'#typeChips input[data-type="{SQL}"]')
+        # 4. Only cubes
+        only_types(page, ["analysis services"])
         check_sources(page, "filter = cubes only", expected_sources(types=["Analysis Services"]))
         page.click("#btnAllTypes")
 

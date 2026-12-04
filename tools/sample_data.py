@@ -24,6 +24,10 @@ Scenarios covered:
   * circular reference ....................... DemandForecast <-> ForecastAdjustments
   * unused cube ............................... Sales_Staging_OLD
   * dirty input ............................... repeated rows, case-only duplicate, stray spaces
+  * no Database: grouped under Source Type ..... "File" (reports and a cube read files on FS-01 / FS-02),
+                                                 "SharePoint list" (no server either)
+  * cube row with AS type and no Database ..... just "report uses cube" (no grouped node)
+  * row with nothing to link ................... skipped and reported
 """
 
 AS = "Analysis Services"
@@ -55,6 +59,12 @@ REPORT_ROWS = [
     ("Ops Daily Extract",       "",                 SQL, "SQL-PROD-01",  "SalesDW"),     # no cube: SQL direct
     ("Ops Daily Extract",       "",                 SQL, "SQL-PROD-01",  "SalesDW"),     # repeated row
     ("Sales",                   "Sales",            "",  "",             ""),            # report named like a cube
+    ("Finance Pack",            "",                 "File", "FS-01",     ""),            # no database: grouped as "File"
+    ("Finance Pack",            "",                 "File", "FS-02",     ""),            # another file server, same group
+    ("Finance Pack",            "Budget",           "",  "",             ""),
+    ("Ops Daily Extract",       "",                 "SharePoint list", "", ""),          # no server, no database
+    ("Regional Sales Review",   "SalesPerformance", AS,  "SSAS-PROD-02", ""),            # cube type, no database: just uses the cube
+    ("",                        "",                 SQL, "SQL-PROD-01",  ""),            # nothing to link: skipped
 ]
 
 # Rows with no report: the technical "what reads from what" data set
@@ -83,6 +93,7 @@ CUBE_ROWS = [
     ("", "ForecastAdjustments", AS,  "SSAS-PROD-02", "DemandForecast"),  # circular reference
     ("", "Sales_Staging_OLD",   "",  "SSAS-PROD-01", "Sales"),           # blank type, names a cube
     ("", "SalesPerformance",    AS,  "SSAS-PROD-01", "Sales"),           # repeated row
+    ("", "Budget",              "File", "FS-01",     ""),                # cube reading a file: grouped as "File"
 ]
 
 ROWS = REPORT_ROWS + CUBE_ROWS

@@ -4,7 +4,8 @@ Loads the lineage workbook into SQL Server.
 Every sheet listed in loader_config.json holds rows of
     Report | Cube | Source Type | Server | Database
 meaning: <Cube> reads from <Database> on <Server> (a <Source Type>), and if
-Report is filled in, <Report> uses <Cube>.
+Report is filled in, <Report> uses <Cube>. With no Database, the source is the
+Source Type itself (e.g. all "File" rows -> one "File" source).
 
   1. Reads each sheet
      - the header row is found automatically (title rows above it are fine)
@@ -87,8 +88,8 @@ def read_sheet(wb, sheet_name, column_map):
     rows = sheet_rows(wb, sheet_name)
     wanted = {f: norm_header(column_map.get(f, "")) for f in FIELDS}
     needed = [w for w in wanted.values() if w]
-    if not (wanted["cube"] or (wanted["report"] and wanted["database"])):
-        raise LoaderError(f"Sheet '{sheet_name}': map at least Cube, or Report and Database.")
+    if not (wanted["cube"] or (wanted["report"] and (wanted["database"] or wanted["source_type"]))):
+        raise LoaderError(f"Sheet '{sheet_name}': map at least Cube, or Report and Source Type (or Database).")
     header_idx = None
     for i, row in enumerate(rows[:30]):            # header = first of the top 30 rows with every mapped name
         names = {norm_header(v) for v in row}
@@ -141,7 +142,9 @@ def read_workbook(path, config):
 
 
 def describe(rows):
-    usable = [r for r in rows if not blank(r[2]) or (not blank(r[1]) and not blank(r[5]))]
+    # (sheet, report, cube, source_type, server, database): used when it has a Cube,
+    # or a Report with a Database or at least a Source Type (no Database = grouped under the type)
+    usable = [r for r in rows if not blank(r[2]) or (not blank(r[1]) and (not blank(r[5]) or not blank(r[3])))]
     distinct = {tuple((v or "").strip().lower() for v in r[1:]) for r in usable}
     return len(rows), len(usable), len(distinct)
 

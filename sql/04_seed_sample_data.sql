@@ -34,6 +34,12 @@ VALUES
     (N'Reports', N'Ops Daily Extract', NULL, N'SQL Server database', N'SQL-PROD-01', N'SalesDW'),
     (N'Reports', N'Ops Daily Extract', NULL, N'SQL Server database', N'SQL-PROD-01', N'SalesDW'),
     (N'Reports', N'Sales', N'Sales', NULL, NULL, NULL),
+    (N'Reports', N'Finance Pack', NULL, N'File', N'FS-01', NULL),
+    (N'Reports', N'Finance Pack', NULL, N'File', N'FS-02', NULL),
+    (N'Reports', N'Finance Pack', N'Budget', NULL, NULL, NULL),
+    (N'Reports', N'Ops Daily Extract', NULL, N'SharePoint list', NULL, NULL),
+    (N'Reports', N'Regional Sales Review', N'SalesPerformance', N'Analysis Services', N'SSAS-PROD-02', NULL),
+    (N'Reports', NULL, NULL, N'SQL Server database', N'SQL-PROD-01', NULL),
     (N'Cubes', NULL, N'Sales', N'SQL Server database', N'SQL-PROD-01', N'SalesDW'),
     (N'Cubes', NULL, N'Returns', N'SQL Server database', N'SQL-PROD-01', N'SalesDW'),
     (N'Cubes', NULL, N'Customer', N'SQL Server database', N'SQL-PROD-02', N'CRM'),
@@ -57,7 +63,8 @@ VALUES
     (N'Cubes', NULL, N'DemandForecast', N'Analysis Services', N'SSAS-PROD-02', N'ForecastAdjustments'),
     (N'Cubes', NULL, N'ForecastAdjustments', N'Analysis Services', N'SSAS-PROD-02', N'DemandForecast'),
     (N'Cubes', NULL, N'Sales_Staging_OLD', NULL, N'SSAS-PROD-01', N'Sales'),
-    (N'Cubes', NULL, N'SalesPerformance', N'Analysis Services', N'SSAS-PROD-01', N'Sales');
+    (N'Cubes', NULL, N'SalesPerformance', N'Analysis Services', N'SSAS-PROD-01', N'Sales'),
+    (N'Cubes', NULL, N'Budget', N'File', N'FS-01', NULL);
 
 EXEC lineage.usp_LoadFromStaging;
 GO

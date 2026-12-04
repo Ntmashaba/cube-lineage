@@ -26,9 +26,11 @@ SELECT  n.NodeID,
         n.ObjectType,
         n.ServerName,
         n.Name,
-        NodeLabel = CONCAT(n.Name, N'  [',
-                           CASE WHEN n.ObjectType <> N'' THEN n.ObjectType ELSE N'no type' END,
-                           CASE WHEN n.ServerName <> N'' THEN CONCAT(N' · ', n.ServerName) ELSE N'' END, N']')
+        NodeLabel = CASE WHEN n.NodeKind = N'Group'
+                         THEN CONCAT(n.Name, N'  [source type, no database given]')
+                         ELSE CONCAT(n.Name, N'  [',
+                                     CASE WHEN n.ObjectType <> N'' THEN n.ObjectType ELSE N'no type' END,
+                                     CASE WHEN n.ServerName <> N'' THEN CONCAT(N' · ', n.ServerName) ELSE N'' END, N']') END
 FROM lineage.Node AS n;
 GO
 

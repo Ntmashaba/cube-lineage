@@ -10,8 +10,12 @@ INPUT: rows of   Report | Cube | Source Type | Server | Database
   - Cube + Database ........ the cube reads from that database (its data source)
   - Report + Cube .......... the report uses the cube
   - Report, no Cube ........ the report reads the database directly
-  - Report + Cube, no Database: the report uses the cube (no source on this row)
-  - anything else (no Cube and no Report+Database) is skipped
+  - no Database ............. the source is the Source Type itself, grouped: every
+                              "File" source with no database becomes ONE node "File"
+                              (same for SharePoint, Excel, ...). The exception: a row
+                              with a Cube whose Source Type is a cube type and no
+                              Database just says the report uses the cube.
+  - rows with no Cube and no Report are skipped (nothing to link)
 
 NODES ("sources"):
   - a cube ................. identified by its name alone (rows don't say where it lives)
@@ -20,6 +24,7 @@ NODES ("sources"):
                              a cube, so it is the same node as that cube
   - a blank Source Type .... treated as a cube when the Database value matches a cube name
   - any other source ....... identified by Source Type + Server + Database
+  - a grouped source ....... identified by Source Type alone (kind "group")
   Reports are separate: a report called "Sales" is never the cube "Sales".
   Names are compared case-insensitively after cleaning.
 
@@ -82,15 +87,19 @@ def build(rows, patterns=CUBE_TYPE_PATTERNS):
         if low(t):
             type_display.setdefault(low(t), clean(t))
 
-    def source_key(t, s, d):
+    def source_key(t, s, d, has_cube):
+        if not low(d):
+            if not low(t) or (has_cube and is_cube_type(t, patterns)):
+                return None
+            return ("group", low(t), "", "")          # no database: group under the Source Type
         if is_cube_type(t, patterns) or (not low(t) and low(d) in cube_names):
             return cube_key(d)
         return ("source", low(t), low(s), low(d))
 
     nodes, links, deps = set(), set(), set()
     for r, c, t, s, d in rows:
-        rk, has_cube, has_db = low(r), bool(low(c)), bool(low(d))
-        src = source_key(t, s, d) if has_db else None
+        rk, has_cube = low(r), bool(low(c))
+        src = source_key(t, s, d, has_cube)
         if has_cube:
             ck = cube_key(c)
             nodes.add(ck)

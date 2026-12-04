@@ -376,7 +376,7 @@ var Kr=function(e){if(!(this instanceof Kr))return new Kr(e);this.id="Thenable/1
 </script>
 <script>
 "use strict";
-const SAMPLE = {"Reports": [["Report", "Cube", "Source Type", "Server", "Database"], ["Daily Sales Dashboard", "Sales", "SQL Server database", "SQL-PROD-01", "SalesDW"], ["Daily Sales Dashboard", "Returns", "SQL Server database", "SQL-PROD-01", "SalesDW"], ["Daily Sales Dashboard", "Sales", "SQL Server database", "SQL-PROD-01", "SalesDW"], ["Daily Sales Dashboard", "Sales", "SQL Server database", "SQL-PROD-01", "SalesDW"], ["Regional Sales Review", "SalesPerformance", "Analysis Services", "SSAS-PROD-01", "Sales"], ["Regional Sales Review", "SalesPerformance", "Analysis Services", "SSAS-PROD-01", "Returns"], ["Customer 360", "Customer", "SQL Server database", "SQL-PROD-02", "CRM"], ["Customer 360", "SalesPerformance", "", "", ""], ["Stock Cover Report", "StockCover", "Analysis Services", "SSAS-PROD-01", "Inventory"], ["Stock Cover Report", "Inventory", "", "", ""], [" Monthly P&L ", "Profitability", "Analysis Services", "SSAS-FIN-01", "GeneralLedger"], ["Monthly P&L", "GeneralLedger", "SQL Server database", "FIN-SQL-01", "FinanceDW"], ["Budget vs Actual", "Budget", "SQL Server database", "FIN-SQL-01", "FinanceDW"], ["Budget vs Actual", "GeneralLedger", "", "", ""], ["Board Pack", "ExecutiveSummary", "", "", ""], ["HR Headcount Report", "Headcount", "SQL Server database", "SQL-PROD-01", "HRDB"], ["hr headcount report", "headcount", "sql server database", "sql-prod-01", "hrdb"], ["Demand Planning", "DemandForecast", "Analysis Services", "SSAS-PROD-02", "StockCover"], ["Executive KPI Scorecard", "ExecutiveSummary", "Analysis Services", "SSAS-FIN-01", "Profitability"], ["Executive KPI Scorecard", "Profitability", "", "", ""], ["Executive KPI Scorecard", "SalesPerformance", "", "", ""], ["Ops Daily Extract", "", "SQL Server database", "SQL-PROD-01", "SalesDW"], ["Ops Daily Extract", "", "SQL Server database", "SQL-PROD-01", "SalesDW"], ["Sales", "Sales", "", "", ""]], "Cubes": [["Report", "Cube", "Source Type", "Server", "Database"], ["", "Sales", "SQL Server database", "SQL-PROD-01", "SalesDW"], ["", "Returns", "SQL Server database", "SQL-PROD-01", "SalesDW"], ["", "Customer", "SQL Server database", "SQL-PROD-02", "CRM"], ["", "Inventory", "SQL Server database", "SQL-PROD-01", "Inventory"], ["", "Headcount", "SQL Server database", "SQL-PROD-01", "HRDB"], ["", "GeneralLedger", "SQL Server database", "FIN-SQL-01", "FinanceDW"], ["", "Budget", "SQL Server database", "FIN-SQL-01", "FinanceDW"], ["", "SalesPerformance", "Analysis Services", "SSAS-PROD-01", "Sales"], ["", "SalesPerformance", "Analysis Services", "SSAS-PROD-01", "Returns"], ["", "SalesPerformance", "Analysis Services", "SSAS-PROD-02", "Customer"], ["", "StockCover", "Analysis Services", "SSAS-PROD-01", "Inventory"], ["", "StockCover", "Analysis Services", "SSAS-PROD-01", "Sales"], ["", "StockCover", "Analysis Services", "SSAS-PROD-02", "Logistics"], ["", "Profitability", "Analysis Services", "SSAS-FIN-01", "GeneralLedger"], ["", "Profitability", "Analysis Services", "SSAS-FIN-01", "Budget"], ["", "Profitability", "Analysis Services", "SSAS-PROD-02", "SalesPerformance"], ["", "ExecutiveSummary", "Analysis Services", "SSAS-FIN-01", "Profitability"], ["", "ExecutiveSummary", "Analysis Services", "SSAS-PROD-02", "StockCover"], ["", "ExecutiveSummary", "Analysis Services", "SSAS-PROD-01", "Headcount"], ["", "DemandForecast", "Analysis Services", "SSAS-PROD-02", "StockCover"], ["", "DemandForecast", "Analysis Services", "SSAS-PROD-02", "ForecastAdjustments"], ["", "ForecastAdjustments", "Analysis Services", "SSAS-PROD-02", "DemandForecast"], ["", "Sales_Staging_OLD", "", "SSAS-PROD-01", "Sales"], ["", "SalesPerformance", "Analysis Services", "SSAS-PROD-01", "Sales"]]};
+const SAMPLE = {"Reports": [["Report", "Cube", "Source Type", "Server", "Database"], ["Daily Sales Dashboard", "Sales", "SQL Server database", "SQL-PROD-01", "SalesDW"], ["Daily Sales Dashboard", "Returns", "SQL Server database", "SQL-PROD-01", "SalesDW"], ["Daily Sales Dashboard", "Sales", "SQL Server database", "SQL-PROD-01", "SalesDW"], ["Daily Sales Dashboard", "Sales", "SQL Server database", "SQL-PROD-01", "SalesDW"], ["Regional Sales Review", "SalesPerformance", "Analysis Services", "SSAS-PROD-01", "Sales"], ["Regional Sales Review", "SalesPerformance", "Analysis Services", "SSAS-PROD-01", "Returns"], ["Customer 360", "Customer", "SQL Server database", "SQL-PROD-02", "CRM"], ["Customer 360", "SalesPerformance", "", "", ""], ["Stock Cover Report", "StockCover", "Analysis Services", "SSAS-PROD-01", "Inventory"], ["Stock Cover Report", "Inventory", "", "", ""], [" Monthly P&L ", "Profitability", "Analysis Services", "SSAS-FIN-01", "GeneralLedger"], ["Monthly P&L", "GeneralLedger", "SQL Server database", "FIN-SQL-01", "FinanceDW"], ["Budget vs Actual", "Budget", "SQL Server database", "FIN-SQL-01", "FinanceDW"], ["Budget vs Actual", "GeneralLedger", "", "", ""], ["Board Pack", "ExecutiveSummary", "", "", ""], ["HR Headcount Report", "Headcount", "SQL Server database", "SQL-PROD-01", "HRDB"], ["hr headcount report", "headcount", "sql server database", "sql-prod-01", "hrdb"], ["Demand Planning", "DemandForecast", "Analysis Services", "SSAS-PROD-02", "StockCover"], ["Executive KPI Scorecard", "ExecutiveSummary", "Analysis Services", "SSAS-FIN-01", "Profitability"], ["Executive KPI Scorecard", "Profitability", "", "", ""], ["Executive KPI Scorecard", "SalesPerformance", "", "", ""], ["Ops Daily Extract", "", "SQL Server database", "SQL-PROD-01", "SalesDW"], ["Ops Daily Extract", "", "SQL Server database", "SQL-PROD-01", "SalesDW"], ["Sales", "Sales", "", "", ""], ["Finance Pack", "", "File", "FS-01", ""], ["Finance Pack", "", "File", "FS-02", ""], ["Finance Pack", "Budget", "", "", ""], ["Ops Daily Extract", "", "SharePoint list", "", ""], ["Regional Sales Review", "SalesPerformance", "Analysis Services", "SSAS-PROD-02", ""], ["", "", "SQL Server database", "SQL-PROD-01", ""]], "Cubes": [["Report", "Cube", "Source Type", "Server", "Database"], ["", "Sales", "SQL Server database", "SQL-PROD-01", "SalesDW"], ["", "Returns", "SQL Server database", "SQL-PROD-01", "SalesDW"], ["", "Customer", "SQL Server database", "SQL-PROD-02", "CRM"], ["", "Inventory", "SQL Server database", "SQL-PROD-01", "Inventory"], ["", "Headcount", "SQL Server database", "SQL-PROD-01", "HRDB"], ["", "GeneralLedger", "SQL Server database", "FIN-SQL-01", "FinanceDW"], ["", "Budget", "SQL Server database", "FIN-SQL-01", "FinanceDW"], ["", "SalesPerformance", "Analysis Services", "SSAS-PROD-01", "Sales"], ["", "SalesPerformance", "Analysis Services", "SSAS-PROD-01", "Returns"], ["", "SalesPerformance", "Analysis Services", "SSAS-PROD-02", "Customer"], ["", "StockCover", "Analysis Services", "SSAS-PROD-01", "Inventory"], ["", "StockCover", "Analysis Services", "SSAS-PROD-01", "Sales"], ["", "StockCover", "Analysis Services", "SSAS-PROD-02", "Logistics"], ["", "Profitability", "Analysis Services", "SSAS-FIN-01", "GeneralLedger"], ["", "Profitability", "Analysis Services", "SSAS-FIN-01", "Budget"], ["", "Profitability", "Analysis Services", "SSAS-PROD-02", "SalesPerformance"], ["", "ExecutiveSummary", "Analysis Services", "SSAS-FIN-01", "Profitability"], ["", "ExecutiveSummary", "Analysis Services", "SSAS-PROD-02", "StockCover"], ["", "ExecutiveSummary", "Analysis Services", "SSAS-PROD-01", "Headcount"], ["", "DemandForecast", "Analysis Services", "SSAS-PROD-02", "StockCover"], ["", "DemandForecast", "Analysis Services", "SSAS-PROD-02", "ForecastAdjustments"], ["", "ForecastAdjustments", "Analysis Services", "SSAS-PROD-02", "DemandForecast"], ["", "Sales_Staging_OLD", "", "SSAS-PROD-01", "Sales"], ["", "SalesPerformance", "Analysis Services", "SSAS-PROD-01", "Sales"], ["", "Budget", "File", "FS-01", ""]]};
 /* The page exactly as it was loaded, used to write snapshots. Captured before anything changes the page. */
 const PRISTINE = "<!DOCTYPE html>\n" + document.documentElement.outerHTML;
 let SNAPSHOT = null;
@@ -505,7 +505,7 @@ function guessCols(sn){
   for (const [f] of FIELDS) cols[f] = findCol(S.sheets[sn].headers, f);
   return cols;
 }
-const usableMapping = (cols) => !!(cols.cube || (cols.report && cols.database));
+const usableMapping = (cols) => !!(cols.cube || (cols.report && (cols.database || cols.source_type)));
 function detectMapping(){
   const m = {sheets:{}, cubeTypes:null};
   for (const sn of Object.keys(S.sheets)){
@@ -523,10 +523,11 @@ function showMapping(m){
     if (mk.headerRow != null && mk.headerRow !== S.sheets[sn].headerIdx) setHeaderRow(sn, mk.headerRow);
   }
   for (const sn of Object.keys(S.mapping.sheets)) if (!S.sheets[sn]) delete S.mapping.sheets[sn];
+  if (!S.mapping._defaultCubeTypes) S.mapping._defaultCubeTypes = [];
   show("mapping"); $("mapErr").textContent = "";
   $("sheetCards").innerHTML = Object.keys(S.sheets).map((sn, i) => `<div class="card" id="card${i}" data-sheet="${esc(sn)}"></div>`).join("");
+  renderCubeTypes();                                  // first, so the row counts know which types are cubes
   Object.keys(S.sheets).forEach(renderSheetCard);
-  renderCubeTypes();
 }
 function cardEl(sn){ return [...document.querySelectorAll("#sheetCards .card")].find(el => el.dataset.sheet === sn); }
 
@@ -540,7 +541,7 @@ function renderSheetCard(sn){
     html += `<label>${esc(label)}</label><select data-f="${f}"><option value="">(not in sheet)</option>` +
       sheet.headers.map(h => `<option ${h===m.cols[f]?"selected":""}>${esc(h)}</option>`).join("") + `</select>`;
   }
-  html += `<div class="small muted" style="grid-column:1/-1">Map at least Cube, or Report and Database.</div>
+  html += `<div class="small muted" style="grid-column:1/-1">Map at least Cube, or Report and Source type (or Database).</div>
     <label class="check" style="grid-column:1/-1"><input type="checkbox" data-f="__fillReport" ${m.fillReport?"checked":""}>
       <span>Fill an empty Report from the row above. Only for sheets where every row belongs to a report and the export shows the name once per group.</span></label>
     <label class="check" style="grid-column:1/-1"><input type="checkbox" data-f="__fillCube" ${m.fillCube?"checked":""}>
@@ -580,11 +581,12 @@ function sheetRows(sn){
   });
   return out;
 }
-const rowUsable = ([r, c, t, s, d]) => clean(c) !== "" || (clean(r) !== "" && clean(d) !== "");
+/* a row is used when it names a Cube, or a Report with something it reads (a Database, or at least a Source Type) */
+const rowUsable = ([r, c, t, s, d]) => clean(c) !== "" || (clean(r) !== "" && (clean(d) !== "" || clean(t) !== ""));
 function sheetStats(sn){
   const m = S.mapping.sheets[sn];
   if (!m.use) return `<span class="muted">Not included.</span>`;
-  if (!usableMapping(m.cols)) return `<span class="warn">Map at least Cube, or Report and Database.</span>`;
+  if (!usableMapping(m.cols)) return `<span class="warn">Map at least Cube, or Report and Source type (or Database).</span>`;
   const rows = sheetRows(sn);
   const usable = rows.filter(rowUsable);
   const distinct = new Set(usable.map(r => r.map(kp).join(SEP)));
@@ -592,7 +594,9 @@ function sheetStats(sn){
   let html = `<b>${rows.length}</b> rows read · <b>${usable.length}</b> usable · <b>${distinct.size}</b> distinct<br>` +
     `<span class="muted">${withReport} with a report, ${usable.length - withReport} technical (no report).</span>`;
   if (usable.length - distinct.size > 0) html += `<br><span class="muted">${usable.length - distinct.size} repeated rows will be counted once.</span>`;
-  if (rows.length - usable.length > 0) html += `<br><span class="warn">${rows.length - usable.length} rows have no Cube (and no Report + Database), so they're skipped.</span>`;
+  const noDb = usable.filter(r => clean(r[4]) === "" && clean(r[2]) !== "" && !(clean(r[1]) !== "" && currentCubeTypes().has(kp(r[2])))).length;
+  if (noDb) html += `<br><span class="muted">${plural(noDb, "row")} with no Database: grouped under ${noDb === 1 ? "its" : "their"} Source Type (e.g. all “File” rows → one “File” source).</span>`;
+  if (rows.length - usable.length > 0) html += `<br><span class="warn">${plural(rows.length - usable.length, "row")} with no Cube and no Report (or a Report with nothing it reads) ${rows.length - usable.length === 1 ? "is" : "are"} skipped. They're listed in the Overview.</span>`;
   if (S.sheets[sn].merges) html += `<br><span class="muted">${S.sheets[sn].merges} merged cell ranges were un-merged (value copied to every cell).</span>`;
   return html;
 }
@@ -629,7 +633,7 @@ const cubeKey = (name) => ["cube", "", "", kp(name)].join(SEP);
 function buildModel(rows, cubeTypes){
   const M = {nodes:new Map(), reports:new Map(), types:new Map(),
     readsFrom:new Map(), readBy:new Map(), reportsOf:new Map(), nodesOf:new Map(),
-    notes:{rows:rows.length, usable:0, skipped:0, selfRefs:0, blankTypeCubes:0, distinctRows:0}};
+    notes:{rows:rows.length, usable:0, skipped:0, skippedRows:[], selfRefs:0, blankTypeCubes:0, distinctRows:0, grouped:new Map()}};
   const isCubeType = (t) => cubeTypes.has(kp(t));
   const cubeNames = new Set(rows.filter(r => clean(r[1])).map(r => kp(r[1])));
   // label for cubes: the most common cube-like Source Type in the data
@@ -647,6 +651,14 @@ function buildModel(rows, cubeTypes){
     if (clean(server)) M.nodes.get(k).servers.add(clean(server));
     return k;
   };
+  /* no Database: one node per Source Type ("File", "SharePoint list"...); the servers are kept as details */
+  const groupNode = (t, s) => {
+    const k = ["group", kp(t), "", ""].join(SEP);
+    if (!M.nodes.has(k)) M.nodes.set(k, {key:k, kind:"group", typeKey:kp(t), type:typeDisplay.get(kp(t)) || clean(t), name:typeDisplay.get(kp(t)) || clean(t), server:"", servers:new Set()});
+    if (clean(s)) M.nodes.get(k).servers.add(clean(s));
+    M.notes.grouped.set(kp(t), (M.notes.grouped.get(kp(t)) || 0) + 1);
+    return k;
+  };
   const sourceNode = (t, s, d) => {
     if (isCubeType(t)) return cubeNode(d, s);
     if (!clean(t) && cubeNames.has(kp(d))){ M.notes.blankTypeCubes++; return cubeNode(d, s); }
@@ -660,10 +672,12 @@ function buildModel(rows, cubeTypes){
     const a = M.evidence.get(k); if (a.length < 50 && !a.includes(where)) a.push(where); };
   for (const row of rows){
     const [r, c, t, s, d] = row;
-    if (!rowUsable(row)){ M.notes.skipped++; continue; }
+    if (!rowUsable(row)){ M.notes.skipped++; if (row.src && M.notes.skippedRows.length < 200) M.notes.skippedRows.push(row.src); continue; }
     M.notes.usable++; seenRows.add(row.map(kp).join(SEP));
     const rk = kp(r);
-    const src = clean(d) ? sourceNode(t, s, d) : null;
+    const src = clean(d) ? sourceNode(t, s, d)
+              : !clean(t) || (clean(c) && isCubeType(t)) ? null      // a cube row with a cube type and no database: just "uses the cube"
+              : groupNode(t, s);
     let target;
     if (clean(c)){
       const ck = cubeNode(c);
@@ -747,7 +761,7 @@ function buildModel(rows, cubeTypes){
   }
   M.notes.sameName = (() => { const by = new Map(); for (const n of M.nodes.values()){ const k = n.name.toLowerCase(); by.set(k, (by.get(k)||[]).concat(n)); }
     return [...by.values()].filter(a => a.length > 1).map(a => a[0].name); })();
-  M.notes.cubeOnManyServers = [...M.nodes.values()].filter(n => n.servers.size > 1).map(n => `${n.name} (${[...n.servers].join(", ")})`);
+  M.notes.cubeOnManyServers = [...M.nodes.values()].filter(n => n.kind === "cube" && n.servers.size > 1).map(n => `${n.name} (${[...n.servers].join(", ")})`);
   M.notes.reportLinks = [...M.reportsOf.values()].reduce((a,s)=>a+s.size,0);
   M.notes.depLinks = [...M.readsFrom.values()].reduce((a,s)=>a+s.size,0);
   return M;
@@ -950,7 +964,8 @@ function filterNote(){
 }
 
 /* ============================ list ============================ */
-const nodeSub = (n) => [n.type || "(no type)", n.kind === "cube" ? [...n.servers].join(", ") : n.server].filter(Boolean).join(" · ");
+const nodeSub = (n) => n.kind === "group" ? `Source type, no database given${n.servers.size ? " · " + [...n.servers].join(", ") : ""}`
+  : [n.type || "(no type)", n.kind === "cube" ? [...n.servers].join(", ") : n.server].filter(Boolean).join(" · ");
 const LIST_LIMIT = 400;
 function renderList(){
   const M = S.model, q = norm($("search").value), filt = $("listFilter").value, sort = $("listSort").value;
@@ -1058,7 +1073,7 @@ function graphElements(){
     const n = M.nodes.get(k), st = M.full.get(k), t = M.types.get(n.typeKey);
     const cls = ["cube"]; if (st.inCycle) cls.push("cycle"); if (st.status === "Unused") cls.push("unused");
     if (S.focus.type === "cube" && S.focus.key === k) cls.push("focus");
-    const sub = n.kind === "cube" ? (n.type || "") : [n.type, n.server].filter(Boolean).join(" · ");
+    const sub = n.kind === "cube" ? (n.type || "") : n.kind === "group" ? "all sources of this type" : [n.type, n.server].filter(Boolean).join(" · ");
     const label = n.name + (sub ? "\n" + sub : "");
     els.push({group:"nodes", data:{id:nid("cube", k), type:"cube", key:k, label, color:t.color, shape:t.shape,
       ...nodeSize(label, t.shape === "round-rectangle" ? 0 : 16)}, classes:cls.join(" ")});
@@ -1347,7 +1362,9 @@ function renderDetails(){
       return reportItem(r, "via " + v.join(", "));
     }).sort(byLabel);
     const badge = st.status === "Unused" ? '<span class="badge">Unused</span>' : st.status === "Feeds other cubes only" ? '<span class="badge">Feeds other cubes only</span>' : '<span class="badge ok">Used by reports</span>';
-    const where = n.kind === "cube" ? (n.servers.size ? "Referenced on " + [...n.servers].join(", ") : "Cube") : (n.server || "(no server)");
+    const where = n.kind === "cube" ? (n.servers.size ? "Referenced on " + [...n.servers].join(", ") : "Cube")
+      : n.kind === "group" ? `Every ${n.name} source on rows with no Database, grouped together${n.servers.size ? ". Servers: " + [...n.servers].join(", ") : ""}`
+      : (n.server || "(no server)");
     html = `<div class="kind">${esc(n.type || "Source (no type)")}</div><h2>${esc(n.name)}</h2>
       <div class="muted">${esc(where)}</div>
       <div style="margin-top:6px">${badge}${st.inCycle ? '<span class="badge warn">Circular reference</span>' : ""}</div>
@@ -1380,7 +1397,7 @@ function renderDetails(){
       <div class="stats">
         <div class="stat"><div class="n">${usesAll.length}</div><div class="l">Used<br>directly</div></div>
         <div class="stat"><div class="n">${st.total}</div><div class="l">Depends on${filterOn() ? "<br>(shown types)" : "<br>in total"}</div></div>
-        <div class="stat"><div class="n">${st.list.filter(([n]) => M.nodes.get(n).kind === "source").length}</div><div class="l">Databases /<br>non-cube sources</div></div>
+        <div class="stat"><div class="n">${st.list.filter(([n]) => M.nodes.get(n).kind !== "cube").length}</div><div class="l">Databases /<br>non-cube sources</div></div>
       </div>
       <h4>Depends on${filterOn() ? " (shown types)" : ""} (${deps.length})</h4>${linkList(deps)}
       <h4>Uses directly (${usesAll.length})</h4>${linkList(usesAll)}
@@ -1420,7 +1437,7 @@ function evidenceText(list){
   return [...bySheet].map(([sh, rows]) => `“${sh}” ${rows.length === 1 ? "row" : "rows"} ${rows.sort((a,b) => a-b).slice(0, 12).join(", ")}${rows.length > 12 ? "…" : ""}`).join("; ");
 }
 function edgePanel(d){
-  const M = S.model, desc = (n) => n.kind === "cube" ? (n.type || "cube") : [n.type || "source", n.server].filter(Boolean).join(" · ");
+  const M = S.model, desc = (n) => n.kind === "cube" ? (n.type || "cube") : n.kind === "group" ? "source type, no database given" : [n.type || "source", n.server].filter(Boolean).join(" · ");
   const box = (n) => `<span class="box" style="border-color:${M.types.get(n.typeKey).color}">${esc(n.name)}</span>`;
   const goto = (type, key, text) => `<button data-goto="1" data-type="${type}" data-key="${esc(key)}">${esc(text)}</button>`;
   let html = "";
@@ -1472,7 +1489,7 @@ function expand(sel){
 function sourceRows(){
   const M = S.model;
   return [...M.nodes.values()].filter(n => shown(n.key)).map(n => { const st = statsFor(n.key); return {
-    _type:"cube", _key:n.key, Name:n.name, Type:n.type, Server:n.kind === "cube" ? [...n.servers].join(", ") : n.server,
+    _type:"cube", _key:n.key, Name:n.name + (n.kind === "group" ? " (grouped)" : ""), Type:n.type, Server:n.kind === "source" ? n.server : [...n.servers].join(", "),
     "Reads from (direct)":st.directUp, "Reads from (total)":st.totalUp, "Read by (direct)":st.directDown, "Read by (total)":st.totalDown,
     "Reports (direct)":st.directReports, "Reports (impacted)":st.impactedReports, "Circular ref":st.inCycle ? "Yes" : "", Status:st.status }; });
 }
@@ -1487,7 +1504,8 @@ function reportSourceRows(){
   const M = S.model, out = [];
   for (const r of M.reports.values()) for (const [k, v] of reportStatsFor(r.key).list){
     const n = M.nodes.get(k);
-    out.push({_type:"report", _key:r.key, Report:r.name, Source:n.name, Type:n.type, Server:n.kind === "cube" ? "" : n.server,
+    out.push({_type:"report", _key:r.key, Report:r.name, Source:n.name + (n.kind === "group" ? " (grouped)" : ""), Type:n.type,
+      Server:n.kind === "source" ? n.server : n.kind === "group" ? [...n.servers].join(", ") : "",
       Depth:v.depth, Via:v.depth === 0 ? "(used directly)" : v.via.join(" › ")});
   }
   return out;
@@ -1496,13 +1514,17 @@ function renderOverview(){
   const M = S.model, n = M.notes;
   const unused = [...M.full.values()].filter(s => s.status === "Unused").length;
   const cubes = [...M.nodes.values()].filter(x => x.kind === "cube").length;
+  const groups = [...M.nodes.values()].filter(x => x.kind === "group").length;
   $("kpis").innerHTML = [
-    [cubes,"Cubes"],[M.nodes.size - cubes,"Other sources (databases…)"],[M.reports.size,"Reports"],
+    [cubes,"Cubes"],[M.nodes.size - cubes - groups,"Databases / other sources"],[groups,"Grouped source types (no database)"],[M.reports.size,"Reports"],
     [n.depLinks,"Reads-from links"],[M.inCycle.size,"In circular references"],[unused,"Unused"]
   ].map(([v,l]) => `<div class="kpi"><div class="n">${v}</div><div class="l">${l}</div></div>`).join("");
-  const notes = [`${n.rows} rows read, ${n.usable} usable, ${n.distinctRows} distinct (repeats counted once).`];
+  const notes = [`${n.rows} rows read, ${n.usable} used, ${n.distinctRows} distinct (repeats counted once).`];
   if (S.snapshot) notes.unshift(`Snapshot${S.snapshot.title ? " “" + S.snapshot.title + "”" : ""} saved ${new Date(S.snapshot.savedAt).toLocaleString()} from ${S.snapshot.sourceFile || "a workbook"}.${S.snapshot.note ? " Notes: " + S.snapshot.note : ""}`);
-  if (n.skipped) notes.push(`${plural(n.skipped, "row")} skipped: no Cube, and not a Report with a Database.`);
+  if (n.grouped.size) notes.push(`Rows with no Database are grouped under their Source Type: ` +
+    [...n.grouped].map(([t, c]) => `${M.types.get(t) ? M.types.get(t).name : t} (${plural(c, "row")})`).join(", ") + ".");
+  if (n.skipped) notes.push(`${plural(n.skipped, "row")} skipped because there's nothing to link (no Cube, and no Report with a Source Type or Database)` +
+    (n.skippedRows.length ? `: ${evidenceText(n.skippedRows)}${n.skipped > n.skippedRows.length ? " …" : ""}.` : "."));
   if (n.selfRefs) notes.push(`${plural(n.selfRefs, "row")} where a cube reads from itself ignored.`);
   if (n.blankTypeCubes) notes.push(`${plural(n.blankTypeCubes, "row")} with no Source Type had a Database matching a cube name, so ${n.blankTypeCubes === 1 ? "it was" : "they were"} treated as that cube.`);
   notes.push(`Cubes are matched by name and shown as “${M.cubeLabel}”. Change which Source Types count as cubes under Columns….`);

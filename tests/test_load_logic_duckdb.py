@@ -39,7 +39,7 @@ def main():
                min(ServerName) ServerName, min(DatabaseName) DatabaseName
         FROM (SELECT {c('ReportName')} ReportName, {c('CubeName')} CubeName, {c('SourceType')} SourceType,
                      {c('ServerName')} ServerName, {c('DatabaseName')} DatabaseName FROM stg) x
-        WHERE CubeName IS NOT NULL OR (ReportName IS NOT NULL AND DatabaseName IS NOT NULL)
+        WHERE CubeName IS NOT NULL OR (ReportName IS NOT NULL AND (DatabaseName IS NOT NULL OR SourceType IS NOT NULL))
         GROUP BY lower(ReportName), lower(CubeName), lower(SourceType), lower(ServerName), lower(DatabaseName)""")
     # 2. cube names and label
     con.execute("CREATE TABLE cubename AS SELECT DISTINCT lower(CubeName) n FROM r WHERE CubeName IS NOT NULL")
@@ -51,10 +51,12 @@ def main():
     con.execute(f"""CREATE TABLE link AS
         SELECT ReportName, CubeName, SrcKind,
                CASE SrcKind WHEN 'Cube' THEN '{label}' ELSE coalesce(SourceType, '') END SrcType,
-               CASE SrcKind WHEN 'Cube' THEN '' ELSE coalesce(ServerName, '') END SrcServer,
-               DatabaseName SrcName
+               CASE SrcKind WHEN 'Source' THEN coalesce(ServerName, '') ELSE '' END SrcServer,
+               CASE SrcKind WHEN 'Group' THEN SourceType ELSE DatabaseName END SrcName
         FROM (SELECT *, CASE
-                WHEN DatabaseName IS NULL THEN NULL
+                WHEN DatabaseName IS NULL AND SourceType IS NULL THEN NULL
+                WHEN DatabaseName IS NULL AND CubeName IS NOT NULL AND EXISTS (SELECT 1 FROM pat WHERE lower(r.SourceType) LIKE pat.Pattern) THEN NULL
+                WHEN DatabaseName IS NULL THEN 'Group'
                 WHEN EXISTS (SELECT 1 FROM pat WHERE lower(r.SourceType) LIKE pat.Pattern) THEN 'Cube'
                 WHEN SourceType IS NULL AND lower(DatabaseName) IN (SELECT n FROM cubename) THEN 'Cube'
                 ELSE 'Source' END SrcKind FROM r) r""")
@@ -83,7 +85,7 @@ def main():
 
     # compare with the reference
     nodes, links, deps, labels = ref.build(ROWS)
-    key = {i: (("cube", "", "", n) if k == "Cube" else ("source", t, s, n))
+    key = {i: (("cube", "", "", n) if k == "Cube" else ("group", t, "", "") if k == "Group" else ("source", t, s, n))
            for i, k, t, s, n in con.execute("SELECT NodeID, NodeKind, ObjectType, ServerName, Name FROM node").fetchall()}
     got_nodes = set(key.values())
     got_links = {(r, key[n]) for r, n in con.execute("SELECT p.ReportName, rn.NodeID FROM reportnode rn JOIN report p USING (ReportID)").fetchall()}
