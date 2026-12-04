@@ -47,14 +47,14 @@ def main():
 
     con = duckdb.connect()
     con.execute("CREATE SCHEMA lineage")
-    con.execute("CREATE TABLE lineage.Cube (CubeID INT, ServerName TEXT, DatabaseName TEXT, CubeName TEXT)")
+    con.execute("CREATE TABLE lineage.Cube (CubeID INT, ObjectType TEXT, ServerName TEXT, DatabaseName TEXT, CubeName TEXT)")
     con.execute("CREATE TABLE lineage.Report (ReportID INT, ReportName TEXT)")
     con.execute("CREATE TABLE lineage.ReportCube (ReportID INT, CubeID INT)")
     con.execute("CREATE TABLE lineage.CubeDependency (CubeID INT, SourceCubeID INT)")
 
     cube_id = {k: i for i, k in enumerate(sorted(cubes), start=1)}
     report_id = {r: i for i, r in enumerate(sorted({r for r, _ in links}), start=1)}
-    con.executemany("INSERT INTO lineage.Cube VALUES (?,?,?,?)", [(i, *k) for k, i in cube_id.items()])
+    con.executemany("INSERT INTO lineage.Cube VALUES (?,?,?,?,?)", [(i, *k) for k, i in cube_id.items()])
     con.executemany("INSERT INTO lineage.Report VALUES (?,?)", [(i, r) for r, i in report_id.items()])
     con.executemany("INSERT INTO lineage.ReportCube VALUES (?,?)", [(report_id[r], cube_id[c]) for r, c in links])
     con.executemany("INSERT INTO lineage.CubeDependency VALUES (?,?)", [(cube_id[c], cube_id[s]) for c, s in deps])
@@ -64,12 +64,12 @@ def main():
 
     cols = ["DirectUpstream", "TotalUpstream", "DirectDownstream", "TotalDownstream",
             "DirectReports", "ImpactedReports", "InCycle"]
-    rows = con.execute(f"SELECT ServerName, DatabaseName, CubeName, {', '.join(cols)} FROM lineage.vCubeSummary").fetchall()
+    rows = con.execute(f"SELECT ObjectType, ServerName, DatabaseName, CubeName, {', '.join(cols)} FROM lineage.vCubeSummary").fetchall()
     failures = 0
     assert len(rows) == len(expected), (len(rows), len(expected))
     for r in rows:
-        k = tuple(r[:3])
-        got = dict(zip(cols, [int(x) for x in r[3:]]))
+        k = tuple(r[:4])
+        got = dict(zip(cols, [int(x) for x in r[4:]]))
         want = {c: expected[k][c] for c in cols}
         if got != want:
             failures += 1
@@ -91,7 +91,7 @@ def main():
             print("FAIL report", name, dc, tc, want)
 
     cyc = {tuple(r) for r in con.execute(
-        "SELECT c.ServerName, c.DatabaseName, c.CubeName FROM lineage.vCubeCycle y JOIN lineage.Cube c ON c.CubeID=y.CubeID").fetchall()}
+        "SELECT c.ObjectType, c.ServerName, c.DatabaseName, c.CubeName FROM lineage.vCubeCycle y JOIN lineage.Cube c ON c.CubeID=y.CubeID").fetchall()}
     if cyc != {k for k, v in expected.items() if v["InCycle"]}:
         failures += 1
         print("FAIL cycles", cyc)

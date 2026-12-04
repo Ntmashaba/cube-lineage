@@ -9,47 +9,55 @@ SET NOCOUNT ON;
 DELETE FROM lineage.stg_ReportCube;
 DELETE FROM lineage.stg_CubeDependency;
 
-INSERT INTO lineage.stg_ReportCube (ReportName, CubeServer, CubeDatabase, CubeName)
+INSERT INTO lineage.stg_ReportCube (ReportName, SourceType, CubeServer, CubeDatabase, CubeName)
 VALUES
-    (N'Daily Sales Dashboard', N'SSAS-PROD-01', N'Sales', N'Sales'),
-    (N'Daily Sales Dashboard', N'SSAS-PROD-01', N'Sales', N'Returns'),
-    (N'Daily Sales Dashboard', N'SSAS-PROD-01', N'Sales', N'Sales'),
-    (N'Regional Sales Review', N'SSAS-PROD-02', N'Commercial', N'SalesPerformance'),
-    (N'Sales Ops (DR)', N'SSAS-PROD-02', N'Sales', N'Sales'),
-    (N'Customer 360', N'SSAS-PROD-02', N'Customer', N'Customer'),
-    (N'Customer 360', N'SSAS-PROD-02', N'Commercial', N'SalesPerformance'),
-    (N'Stock Cover Report', N'SSAS-PROD-02', N'SupplyChain', N'StockCover'),
-    (N'Stock Cover Report', N'SSAS-PROD-01', N'Inventory', N'Inventory'),
-    (N' Monthly P&L ', N'SSAS-FIN-01', N'Finance', N'Profitability'),
-    (N'Monthly P&L', N'SSAS-FIN-01', N'Finance', N'GeneralLedger'),
-    (N'Budget vs Actual', N'SSAS-FIN-01', N'Finance', N'Budget'),
-    (N'Budget vs Actual', N'SSAS-FIN-01', N'Finance', N'GeneralLedger'),
-    (N'Board Pack', N'SSAS-FIN-01', N'Executive', N'ExecutiveSummary'),
-    (N'HR Headcount Report', N'SSAS-PROD-01', N'HR', N'Headcount'),
-    (N'hr headcount report', N'ssas-prod-01', N'hr', N'headcount'),
-    (N'Demand Planning', N'SSAS-PROD-02', N'Forecast', N'DemandForecast'),
-    (N'Executive KPI Scorecard', N'SSAS-FIN-01', N'Executive', N'ExecutiveSummary'),
-    (N'Executive KPI Scorecard', N'SSAS-FIN-01', N'Finance', N'Profitability'),
-    (N'Executive KPI Scorecard', N'SSAS-PROD-02', N'Commercial', N'SalesPerformance');
+    (N'Daily Sales Dashboard', N'Analysis Services', N'SSAS-PROD-01', N'Sales', N'Sales'),
+    (N'Daily Sales Dashboard', N'Analysis Services', N'SSAS-PROD-01', N'Sales', N'Returns'),
+    (N'Daily Sales Dashboard', N'Analysis Services', N'SSAS-PROD-01', N'Sales', N'Sales'),
+    (N'Daily Sales Dashboard', N'Analysis Services', N'SSAS-PROD-01', N'Sales', N'Sales'),
+    (N'Regional Sales Review', N'Analysis Services', N'SSAS-PROD-02', N'Commercial', N'SalesPerformance'),
+    (N'Sales Ops (DR)', N'Analysis Services', N'SSAS-PROD-02', N'Sales', N'Sales'),
+    (N'Customer 360', N'Analysis Services', N'SSAS-PROD-02', N'Customer', N'Customer'),
+    (N'Customer 360', N'Analysis Services', N'SSAS-PROD-02', N'Commercial', N'SalesPerformance'),
+    (N'Stock Cover Report', N'Analysis Services', N'SSAS-PROD-02', N'SupplyChain', N'StockCover'),
+    (N'Stock Cover Report', N'Analysis Services', N'SSAS-PROD-01', N'Inventory', N'Inventory'),
+    (N' Monthly P&L ', N'Analysis Services', N'SSAS-FIN-01', N'Finance', N'Profitability'),
+    (N'Monthly P&L', N'Analysis Services', N'SSAS-FIN-01', N'Finance', N'GeneralLedger'),
+    (N'Budget vs Actual', N'Analysis Services', N'SSAS-FIN-01', N'Finance', N'Budget'),
+    (N'Budget vs Actual', N'Analysis Services', N'SSAS-FIN-01', N'Finance', N'GeneralLedger'),
+    (N'Board Pack', N'Analysis Services', N'SSAS-FIN-01', N'Executive', N'ExecutiveSummary'),
+    (N'HR Headcount Report', N'Analysis Services', N'SSAS-PROD-01', N'HR', N'Headcount'),
+    (N'hr headcount report', N'analysis services', N'ssas-prod-01', N'hr', N'headcount'),
+    (N'Demand Planning', N'Analysis Services', N'SSAS-PROD-02', N'Forecast', N'DemandForecast'),
+    (N'Executive KPI Scorecard', N'Analysis Services', N'SSAS-FIN-01', N'Executive', N'ExecutiveSummary'),
+    (N'Executive KPI Scorecard', N'Analysis Services', N'SSAS-FIN-01', N'Finance', N'Profitability'),
+    (N'Executive KPI Scorecard', N'Analysis Services', N'SSAS-PROD-02', N'Commercial', N'SalesPerformance'),
+    (N'Ops Daily Extract', N'SQL Server database', N'SQL-PROD-01', N'SalesDW', NULL),
+    (N'Ops Daily Extract', N'SQL Server database', N'SQL-PROD-01', N'SalesDW', NULL);
 
-INSERT INTO lineage.stg_CubeDependency (CubeServer, CubeDatabase, CubeName, SourceServer, SourceDatabase, SourceCube)
+INSERT INTO lineage.stg_CubeDependency (CubeType, CubeServer, CubeDatabase, CubeName, SourceType, SourceServer, SourceDatabase, SourceCube)
 VALUES
-    (N'SSAS-PROD-02', N'Commercial', N'SalesPerformance', N'SSAS-PROD-01', N'Sales', N'Sales'),
-    (N'SSAS-PROD-02', N'Commercial', N'SalesPerformance', N'SSAS-PROD-01', N'Sales', N'Returns'),
-    (N'SSAS-PROD-02', N'Commercial', N'SalesPerformance', N'SSAS-PROD-02', N'Customer', N'Customer'),
-    (N'SSAS-PROD-02', N'SupplyChain', N'StockCover', N'SSAS-PROD-01', N'Inventory', N'Inventory'),
-    (N'SSAS-PROD-02', N'SupplyChain', N'StockCover', N'SSAS-PROD-01', N'Sales', N'Sales'),
-    (N'SSAS-FIN-01', N'Finance', N'Profitability', N'SSAS-FIN-01', N'Finance', N'GeneralLedger'),
-    (N'SSAS-FIN-01', N'Finance', N'Profitability', N'SSAS-FIN-01', N'Finance', N'Budget'),
-    (N'SSAS-FIN-01', N'Finance', N'Profitability', N'SSAS-PROD-02', N'Commercial', N'SalesPerformance'),
-    (N'SSAS-FIN-01', N'Executive', N'ExecutiveSummary', N'SSAS-FIN-01', N'Finance', N'Profitability'),
-    (N'SSAS-FIN-01', N'Executive', N'ExecutiveSummary', N'SSAS-PROD-02', N'SupplyChain', N'StockCover'),
-    (N'SSAS-FIN-01', N'Executive', N'ExecutiveSummary', N'SSAS-PROD-01', N'HR', N'Headcount'),
-    (N'SSAS-PROD-02', N'Forecast', N'DemandForecast', N'SSAS-PROD-02', N'SupplyChain', N'StockCover'),
-    (N'SSAS-PROD-02', N'Forecast', N'DemandForecast', N'SSAS-PROD-02', N'Forecast', N'ForecastAdjustments'),
-    (N'SSAS-PROD-02', N'Forecast', N'ForecastAdjustments', N'SSAS-PROD-02', N'Forecast', N'DemandForecast'),
-    (N'SSAS-PROD-01', N'Staging', N'Sales_Staging_OLD', N'SSAS-PROD-01', N'Sales', N'Sales'),
-    (N'SSAS-PROD-02', N'Commercial', N'SalesPerformance', N'SSAS-PROD-01', N'Sales', N'Sales');
+    (N'Analysis Services', N'SSAS-PROD-02', N'Commercial', N'SalesPerformance', N'Analysis Services', N'SSAS-PROD-01', N'Sales', N'Sales'),
+    (N'Analysis Services', N'SSAS-PROD-02', N'Commercial', N'SalesPerformance', N'Analysis Services', N'SSAS-PROD-01', N'Sales', N'Returns'),
+    (N'Analysis Services', N'SSAS-PROD-02', N'Commercial', N'SalesPerformance', N'Analysis Services', N'SSAS-PROD-02', N'Customer', N'Customer'),
+    (N'Analysis Services', N'SSAS-PROD-02', N'SupplyChain', N'StockCover', N'Analysis Services', N'SSAS-PROD-01', N'Inventory', N'Inventory'),
+    (N'Analysis Services', N'SSAS-PROD-02', N'SupplyChain', N'StockCover', N'Analysis Services', N'SSAS-PROD-01', N'Sales', N'Sales'),
+    (N'Analysis Services', N'SSAS-FIN-01', N'Finance', N'Profitability', N'Analysis Services', N'SSAS-FIN-01', N'Finance', N'GeneralLedger'),
+    (N'Analysis Services', N'SSAS-FIN-01', N'Finance', N'Profitability', N'Analysis Services', N'SSAS-FIN-01', N'Finance', N'Budget'),
+    (N'Analysis Services', N'SSAS-FIN-01', N'Finance', N'Profitability', N'Analysis Services', N'SSAS-PROD-02', N'Commercial', N'SalesPerformance'),
+    (N'Analysis Services', N'SSAS-FIN-01', N'Executive', N'ExecutiveSummary', N'Analysis Services', N'SSAS-FIN-01', N'Finance', N'Profitability'),
+    (N'Analysis Services', N'SSAS-FIN-01', N'Executive', N'ExecutiveSummary', N'Analysis Services', N'SSAS-PROD-02', N'SupplyChain', N'StockCover'),
+    (N'Analysis Services', N'SSAS-FIN-01', N'Executive', N'ExecutiveSummary', N'Analysis Services', N'SSAS-PROD-01', N'HR', N'Headcount'),
+    (N'Analysis Services', N'SSAS-PROD-02', N'Forecast', N'DemandForecast', N'Analysis Services', N'SSAS-PROD-02', N'SupplyChain', N'StockCover'),
+    (N'Analysis Services', N'SSAS-PROD-02', N'Forecast', N'DemandForecast', N'Analysis Services', N'SSAS-PROD-02', N'Forecast', N'ForecastAdjustments'),
+    (N'Analysis Services', N'SSAS-PROD-02', N'Forecast', N'ForecastAdjustments', N'Analysis Services', N'SSAS-PROD-02', N'Forecast', N'DemandForecast'),
+    (NULL, N'SSAS-PROD-01', N'Staging', N'Sales_Staging_OLD', NULL, N'SSAS-PROD-01', N'Sales', N'Sales'),
+    (N'Analysis Services', N'SSAS-PROD-02', N'Commercial', N'SalesPerformance', N'Analysis Services', N'SSAS-PROD-01', N'Sales', N'Sales'),
+    (N'Analysis Services', N'SSAS-PROD-01', N'Sales', N'Sales', N'SQL Server database', N'SQL-PROD-01', N'SalesDW', NULL),
+    (N'Analysis Services', N'SSAS-PROD-01', N'Sales', N'Returns', N'SQL Server database', N'SQL-PROD-01', N'SalesDW', NULL),
+    (N'Analysis Services', N'SSAS-PROD-01', N'Inventory', N'Inventory', N'SQL Server database', N'SQL-PROD-01', N'InventoryDB', NULL),
+    (N'Analysis Services', N'SSAS-FIN-01', N'Finance', N'GeneralLedger', N'SQL Server database', N'FIN-SQL-01', N'FinanceDW', NULL),
+    (N'Analysis Services', N'SSAS-FIN-01', N'Finance', N'Budget', N'SQL Server database', N'FIN-SQL-01', N'FinanceDW', NULL);
 
 EXEC lineage.usp_LoadFromStaging;
 GO

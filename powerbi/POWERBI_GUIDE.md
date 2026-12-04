@@ -35,8 +35,13 @@ choose **Import**. In the navigator, tick these views and click **Transform data
 | `lineage.vReportDependency` | **Report Dependency** |
 
 In **Related Cube**, rename the columns so they can't be confused with the Cube table:
-`CubeID → Related CubeID`, `CubeName → Related Cube`, `ServerName → Related Server`,
-`DatabaseName → Related Database`, `CubeLabel → Related Cube Label`.
+`CubeID → Related CubeID`, `ObjectType → Related Type`, `ServerName → Related Server`,
+`DatabaseName → Related Database`, `CubeName → Related Cube`, `ObjectName → Related Name`,
+`CubeLabel → Related Cube Label`.
+
+"Cube" in the table names means any source: an Analysis Services cube, a SQL Server
+database, and so on. `ObjectType` holds the Source Type, and `ObjectName` is the cube name,
+or the database name for whole-database sources.
 
 (Or paste the queries from `power_query.m`, which does the same with parameters.)
 
@@ -70,12 +75,14 @@ Create each measure from `measures.dax` on the **Cube** table
 
 ## 4. Page 1: "Cube explorer"
 
-1. **Slicer**: field `Cube[CubeLabel]`. Format > Slicer settings: *Style = Dropdown*,
-   *Single select = On*. Turn on search (visual header … > Search).
+1. **Slicers**: `Cube[ObjectType]` (tiles or a list, multi-select) to narrow by source type, then
+   `Cube[CubeLabel]`. On the second slicer: Format > Slicer settings > *Style = Dropdown*,
+   *Single select = On*, and turn on search (visual header … > Search).
 2. **Card** (new card visual) with `Selected Cube Title`, and a second card with `Cycle Warning`.
 3. **Six cards** (or one multi-card): `Reads From (Direct)`, `Reads From (Total)`,
    `Read By (Direct)`, `Read By (Total)`, `Reports (Direct)`, `Reports (Impacted)`.
-4. **Table "Reads from"**: `Related Cube[Related Cube Label]`, `Lineage Depth`.
+4. **Table "Reads from"**: `Related Cube[Related Name]`, `Related Cube[Related Type]`,
+   `Related Cube[Related Server]`, `Lineage Depth`.
    Filters on this visual: `Cube Lineage[Direction]` is **Reads from**.
    Optional: `Lineage Depth` is 1 for direct links only.
 5. **Table "Read by"**: same as above with `Cube Lineage[Direction]` = **Read by**.
@@ -88,17 +95,18 @@ Depth 1 = direct, 2 = through one other cube, and so on.
 
 1. **Slicer**: `Report[ReportName]`, dropdown, single select, search on.
 2. **Card**: `Selected Report Title`.
-3. **Table**: `Related Cube[Related Cube Label]`, `Related Cube[Related Server]`,
-   `Related Cube[Related Database]`, `Report Dependency Depth`.
+3. **Table**: `Related Cube[Related Name]`, `Related Cube[Related Type]`, `Related Cube[Related Server]`,
+   `Related Cube[Related Database]`, `Report Dependency Depth`. Add a slicer on
+   `Related Cube[Related Type]` to show, say, only the SQL databases a report ultimately depends on.
    Filter: `Report Dependency Depth` is not blank.
    Depth 0 = the report uses the cube directly; 1+ = upstream cube.
 
 ## 6. Page 3: "All cubes"
 
-A **table** of the `Cube` table: CubeLabel, ServerName, DatabaseName, DirectUpstream,
+A **table** of the `Cube` table: CubeLabel, ObjectType, ServerName, DatabaseName, DirectUpstream,
 TotalUpstream, DirectDownstream, TotalDownstream, DirectReports, ImpactedReports,
-InCycle, Status, ReadsFrom, ReadBy, Reports. Add a slicer on `Status` so people
-can find *Unused* cubes, and on `InCycle`.
+InCycle, Status, ReadsFrom, ReadBy, Reports. Add slicers on `ObjectType`, `Status` (to find
+*Unused* sources) and `InCycle`.
 
 Optional drill-through: on page 1, add `Cube[CubeLabel]` to the
 **Drill through** well. Users can then right-click a cube on page 3 and choose
@@ -106,9 +114,10 @@ Optional drill-through: on page 1, add `Cube[CubeLabel]` to the
 
 ## 7. Check it against the numbers
 
-With the sample data loaded, page 1 for **Sales [SSAS-PROD-01 / Sales]** should show
-reads from 0/0, read by 3/7, reports 1/8. **Profitability** should show
-3/6, 1/1, 2/3. These are the same numbers that `05_verify_sample.sql` checks.
+With the sample data loaded, page 1 for **Sales [Analysis Services · SSAS-PROD-01 / Sales]**
+should show reads from 1/1, read by 3/7, reports 1/8. **Profitability** should show
+3/8, 1/1, 2/3, and **SalesDW [SQL Server database · SQL-PROD-01]** 0/0, 2/9, 1/9.
+These are the same numbers that `05_verify_sample.sql` checks.
 
 ## 8. Refresh
 

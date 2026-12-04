@@ -1,5 +1,5 @@
 {
-  "_comment": "Tells the loader where the data sits in your workbook. Header matching ignores case and extra spaces. Leave a Server/Database column as \"\" if your sheet does not have it.",
+  "_comment": "Tells the loader where the data sits in your workbook. Header matching ignores case and extra spaces, and the header row is found automatically (title rows above it are fine). Use \"\" for a column your sheet doesn't have. Database or Cube must be mapped on each side; Cube blank in a row = a whole-database source (e.g. a SQL Server database). fill_down: true copies the report name (or the cube) from the row above when an export only shows it on the first row of each group.",
 
   "layout": "two-sheet",
 
@@ -7,31 +7,40 @@
     "report_sheet": "ReportCube",
     "report_columns": {
       "report": "Report",
+      "type": "Source Type",
       "server": "Server",
       "database": "Database",
       "cube": "Cube"
     },
+    "report_fill_down": false,
+
     "dependency_sheet": "CubeDependency",
     "dependency_columns": {
+      "type": "Type",
       "server": "Server",
       "database": "Database",
       "cube": "Cube",
+      "source_type": "Source Type",
       "source_server": "Source Server",
       "source_database": "Source Database",
       "source_cube": "Source Cube"
-    }
+    },
+    "dependency_fill_down": false
   },
 
   "flat": {
     "sheet": "Flat (single sheet)",
     "columns": {
       "report": "Report",
+      "type": "Type",
       "server": "Server",
       "database": "Database",
       "cube": "Cube",
+      "source_type": "Source Type",
       "source_server": "Source Server",
       "source_database": "Source Database",
       "source_cube": "Source Cube"
-    }
+    },
+    "fill_down": false
   }
 }

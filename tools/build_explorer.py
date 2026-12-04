@@ -35,7 +35,7 @@ def main():
         assert marker in src, marker
         src = src.replace(marker, code)
 
-    flat = [list(r) + ["", "", ""] for r in REPORT_CUBE] + [[""] + list(r) for r in CUBE_DEPENDENCY]
+    flat = [list(r) + ["", "", "", ""] for r in REPORT_CUBE] + [[""] + list(r) for r in CUBE_DEPENDENCY]
     sample = {
         "ReportCube": [RC_HEADERS] + [list(r) for r in REPORT_CUBE],
         "CubeDependency": [DEP_HEADERS] + [list(r) for r in CUBE_DEPENDENCY],

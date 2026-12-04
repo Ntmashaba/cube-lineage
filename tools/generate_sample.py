@@ -23,9 +23,10 @@ sys.path.insert(0, HERE)
 from sample_data import CUBE_DEPENDENCY, REPORT_CUBE  # noqa: E402
 import lineage_reference as ref  # noqa: E402
 
-RC_HEADERS = ["Report", "Server", "Database", "Cube"]
-DEP_HEADERS = ["Server", "Database", "Cube", "Source Server", "Source Database", "Source Cube"]
-FLAT_HEADERS = ["Report", "Server", "Database", "Cube", "Source Server", "Source Database", "Source Cube"]
+RC_HEADERS = ["Report", "Source Type", "Server", "Database", "Cube"]
+DEP_HEADERS = ["Type", "Server", "Database", "Cube", "Source Type", "Source Server", "Source Database", "Source Cube"]
+FLAT_HEADERS = ["Report", "Type", "Server", "Database", "Cube",
+                "Source Type", "Source Server", "Source Database", "Source Cube"]
 
 README_LINES = [
     ("Cube lineage - sample workbook", True),
@@ -33,15 +34,17 @@ README_LINES = [
     ("All data in this workbook is made up. It exists to exercise every kind of link.", False),
     ("", False),
     ("Sheet ReportCube", True),
-    ("One row per report-to-cube link: the report uses that cube.", False),
-    ("A cube is identified by Server + Database + Cube together (names alone are not unique).", False),
+    ("One row per report-to-source link: the report uses that source.", False),
+    ("A source is identified by Source Type + Server + Database + Cube together (names alone are not unique).", False),
+    ("For a source that is a whole database (e.g. a SQL Server database) leave Cube blank.", False),
     ("", False),
     ("Sheet CubeDependency", True),
-    ("One row per cube-to-cube link, read as:  <Cube> reads from <Source Cube>.", False),
+    ("One row per cube-to-source link, read as:  <Cube> reads from <Source>.", False),
+    ("Type / Source Type say what each side is (Analysis Services, SQL Server database, ...).", False),
     ("", False),
     ("Sheet Flat (single sheet)", True),
     ("The same links in one sheet, as many real-world trackers keep them.", False),
-    ("Rows with a Report fill the report link; rows with a Source Cube fill the cube link.", False),
+    ("Rows with a Report fill the report link; rows with a Source Database/Cube fill the cube link.", False),
     ("The HTML explorer and the Python loader both accept this layout.", False),
     ("", False),
     ("Scenarios included", True),
@@ -49,13 +52,16 @@ README_LINES = [
     ("Cube used by several reports: SalesPerformance, ExecutiveSummary, GeneralLedger", False),
     ("Database name equals cube name: SSAS-PROD-01 / Sales / Sales", False),
     ("Same cube name on two servers: Sales on SSAS-PROD-01 and on SSAS-PROD-02", False),
-    ("Four-level chain: Sales > SalesPerformance > Profitability > ExecutiveSummary", False),
+    ("Five-level chain: SalesDW > Sales > SalesPerformance > Profitability > ExecutiveSummary", False),
+    ("Non-cube sources: SQL Server databases SalesDW, FinanceDW, InventoryDB (Cube blank)", False),
+    ("Report reading a SQL database directly: Ops Daily Extract", False),
+    ("Blank Type/Source Type: filled in from other rows when the source name is unambiguous", False),
     ("Diamond (shared source): Sales feeds both SalesPerformance and StockCover", False),
     ("Cross-server link: Profitability (SSAS-FIN-01) reads SalesPerformance (SSAS-PROD-02)", False),
     ("Circular reference: DemandForecast and ForecastAdjustments read from each other", False),
     ("Unused cube (no reports, nothing reads it): Sales_Staging_OLD", False),
     ("Cube with no report of its own, only cube consumers: ForecastAdjustments", False),
-    ("Dirty input: duplicate rows, a case-only duplicate and stray spaces in ' Monthly P&L '", False),
+    ("Dirty input: repeated rows, a case-only duplicate and stray spaces in ' Monthly P&L '", False),
 ]
 
 HEADER_FILL = PatternFill("solid", fgColor="1F4E78")
@@ -94,8 +100,8 @@ def build_workbook(path):
     add_table_sheet(wb, "ReportCube", RC_HEADERS, REPORT_CUBE, "tblReportCube")
     add_table_sheet(wb, "CubeDependency", DEP_HEADERS, CUBE_DEPENDENCY, "tblCubeDependency")
 
-    flat = [(r, s, d, c, "", "", "") for r, s, d, c in REPORT_CUBE]
-    flat += [("", s, d, c, ss, sd, sc) for s, d, c, ss, sd, sc in CUBE_DEPENDENCY]
+    flat = [(r, t, s, d, c, "", "", "", "") for r, t, s, d, c in REPORT_CUBE]
+    flat += [("",) + tuple(row) for row in CUBE_DEPENDENCY]
     add_table_sheet(wb, "Flat (single sheet)", FLAT_HEADERS, flat, "tblFlat")
     wb.save(path)
 
@@ -111,6 +117,11 @@ def q(v):
     return "N'" + str(v).replace("'", "''") + "'"
 
 
+def qn(v):
+    """Seed values: blank Excel cells arrive as NULL."""
+    return "NULL" if v is None or str(v) == "" else q(v)
+
+
 def write_seed_sql(path):
     lines = [
         "/* =============================================================================",
@@ -124,29 +135,35 @@ def write_seed_sql(path):
         "DELETE FROM lineage.stg_ReportCube;",
         "DELETE FROM lineage.stg_CubeDependency;",
         "",
-        "INSERT INTO lineage.stg_ReportCube (ReportName, CubeServer, CubeDatabase, CubeName)",
+        "INSERT INTO lineage.stg_ReportCube (ReportName, SourceType, CubeServer, CubeDatabase, CubeName)",
         "VALUES",
     ]
-    lines.append(",\n".join("    (" + ", ".join(q(v) for v in r) + ")" for r in REPORT_CUBE) + ";")
+    lines.append(",\n".join("    (" + ", ".join(qn(v) for v in r) + ")" for r in REPORT_CUBE) + ";")
     lines += [
         "",
-        "INSERT INTO lineage.stg_CubeDependency (CubeServer, CubeDatabase, CubeName, SourceServer, SourceDatabase, SourceCube)",
+        "INSERT INTO lineage.stg_CubeDependency (CubeType, CubeServer, CubeDatabase, CubeName, SourceType, SourceServer, SourceDatabase, SourceCube)",
         "VALUES",
     ]
-    lines.append(",\n".join("    (" + ", ".join(q(v) for v in r) + ")" for r in CUBE_DEPENDENCY) + ";")
+    lines.append(",\n".join("    (" + ", ".join(qn(v) for v in r) + ")" for r in CUBE_DEPENDENCY) + ";")
     lines += ["", "EXEC lineage.usp_LoadFromStaging;", "GO", ""]
     with open(path, "w", encoding="utf-8") as f:
         f.write("\n".join(lines))
 
 
 def display_names():
-    """First-seen spelling for each case-insensitive cube key (what SQL will most likely show)."""
+    """Key -> (type, server, database, cube) spelled as first mentioned, blank types resolved."""
+    key = ref.key_function(REPORT_CUBE, CUBE_DEPENDENCY)
+    type_display = {}
+    mentions = [(t, s, d, c) for _, t, s, d, c in REPORT_CUBE]
+    for t, s, d, c, st, ss, sd, sc in CUBE_DEPENDENCY:
+        mentions += [(t, s, d, c), (st, ss, sd, sc)]
+    for t, *_ in mentions:
+        if ref.clean(t):
+            type_display.setdefault(ref.clean(t).lower(), ref.clean(t))
     names = {}
-    for _, s, d, c in REPORT_CUBE:
-        names.setdefault(ref.cube_key(s, d, c), (ref.clean(s), ref.clean(d), ref.clean(c)))
-    for s, d, c, ss, sd, sc in CUBE_DEPENDENCY:
-        names.setdefault(ref.cube_key(s, d, c), (ref.clean(s), ref.clean(d), ref.clean(c)))
-        names.setdefault(ref.cube_key(ss, sd, sc), (ref.clean(ss), ref.clean(sd), ref.clean(sc)))
+    for t, s, d, c in mentions:
+        k = key(t, s, d, c)
+        names.setdefault(k, (type_display.get(k[0], ""), ref.clean(s), ref.clean(d), ref.clean(c)))
     return names
 
 
@@ -161,9 +178,9 @@ def write_verify_sql(path):
 
     cube_rows = []
     for k, v in summary.items():
-        s, d, c = names[k]
+        t, s, d, c = names[k]
         cube_rows.append(
-            f"    ({q(s)}, {q(d)}, {q(c)}, {v['DirectUpstream']}, {v['TotalUpstream']}, "
+            f"    ({q(t)}, {q(s)}, {q(d)}, {q(c)}, {v['DirectUpstream']}, {v['TotalUpstream']}, "
             f"{v['DirectDownstream']}, {v['TotalDownstream']}, {v['DirectReports']}, "
             f"{v['ImpactedReports']}, {v['InCycle']})"
         )
@@ -178,6 +195,7 @@ SET NOCOUNT ON;
 
 DECLARE @expectedCube TABLE
 (
+    ObjectType nvarchar(100) COLLATE Latin1_General_100_CI_AS,
     ServerName nvarchar(256) COLLATE Latin1_General_100_CI_AS, DatabaseName nvarchar(256) COLLATE Latin1_General_100_CI_AS,
     CubeName nvarchar(256) COLLATE Latin1_General_100_CI_AS,
     DirectUpstream int, TotalUpstream int, DirectDownstream int, TotalDownstream int,
@@ -204,7 +222,7 @@ SELECT  CheckName = N'Row counts',
                          THEN N'PASS' ELSE N'FAIL' END;
 
 /* 2. Per-cube counts (vCubeSummary) */
-SELECT  e.ServerName, e.DatabaseName, e.CubeName,
+SELECT  e.ObjectType, e.ServerName, e.DatabaseName, e.CubeName,
         Expected = CONCAT(e.DirectUpstream, N'/', e.TotalUpstream, N' up, ', e.DirectDownstream, N'/', e.TotalDownstream,
                           N' down, ', e.DirectReports, N'/', e.ImpactedReports, N' reports, cycle=', e.InCycle),
         Actual   = CONCAT(s.DirectUpstream, N'/', s.TotalUpstream, N' up, ', s.DirectDownstream, N'/', s.TotalDownstream,
@@ -217,8 +235,9 @@ SELECT  e.ServerName, e.DatabaseName, e.CubeName,
                         THEN N'PASS' ELSE N'FAIL' END
 FROM @expectedCube AS e
 LEFT JOIN lineage.vCubeSummary AS s
-  ON s.ServerName = e.ServerName AND s.DatabaseName = e.DatabaseName AND s.CubeName = e.CubeName
-ORDER BY Result, e.ServerName, e.DatabaseName, e.CubeName;
+  ON s.ObjectType = e.ObjectType AND s.ServerName = e.ServerName
+ AND s.DatabaseName = e.DatabaseName AND s.CubeName = e.CubeName
+ORDER BY Result, e.ObjectType, e.ServerName, e.DatabaseName, e.CubeName;
 
 /* 3. Per-report counts (vReportDependency) */
 SELECT  e.ReportName,

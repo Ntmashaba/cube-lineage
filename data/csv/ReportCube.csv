@@ -1,21 +1,24 @@
-﻿Report,Server,Database,Cube
-Daily Sales Dashboard,SSAS-PROD-01,Sales,Sales
-Daily Sales Dashboard,SSAS-PROD-01,Sales,Returns
-Daily Sales Dashboard,SSAS-PROD-01,Sales,Sales
-Regional Sales Review,SSAS-PROD-02,Commercial,SalesPerformance
-Sales Ops (DR),SSAS-PROD-02,Sales,Sales
-Customer 360,SSAS-PROD-02,Customer,Customer
-Customer 360,SSAS-PROD-02,Commercial,SalesPerformance
-Stock Cover Report,SSAS-PROD-02,SupplyChain,StockCover
-Stock Cover Report,SSAS-PROD-01,Inventory,Inventory
- Monthly P&L ,SSAS-FIN-01,Finance,Profitability
-Monthly P&L,SSAS-FIN-01,Finance,GeneralLedger
-Budget vs Actual,SSAS-FIN-01,Finance,Budget
-Budget vs Actual,SSAS-FIN-01,Finance,GeneralLedger
-Board Pack,SSAS-FIN-01,Executive,ExecutiveSummary
-HR Headcount Report,SSAS-PROD-01,HR,Headcount
-hr headcount report,ssas-prod-01,hr,headcount
-Demand Planning,SSAS-PROD-02,Forecast,DemandForecast
-Executive KPI Scorecard,SSAS-FIN-01,Executive,ExecutiveSummary
-Executive KPI Scorecard,SSAS-FIN-01,Finance,Profitability
-Executive KPI Scorecard,SSAS-PROD-02,Commercial,SalesPerformance
+﻿Report,Source Type,Server,Database,Cube
+Daily Sales Dashboard,Analysis Services,SSAS-PROD-01,Sales,Sales
+Daily Sales Dashboard,Analysis Services,SSAS-PROD-01,Sales,Returns
+Daily Sales Dashboard,Analysis Services,SSAS-PROD-01,Sales,Sales
+Daily Sales Dashboard,Analysis Services,SSAS-PROD-01,Sales,Sales
+Regional Sales Review,Analysis Services,SSAS-PROD-02,Commercial,SalesPerformance
+Sales Ops (DR),Analysis Services,SSAS-PROD-02,Sales,Sales
+Customer 360,Analysis Services,SSAS-PROD-02,Customer,Customer
+Customer 360,Analysis Services,SSAS-PROD-02,Commercial,SalesPerformance
+Stock Cover Report,Analysis Services,SSAS-PROD-02,SupplyChain,StockCover
+Stock Cover Report,Analysis Services,SSAS-PROD-01,Inventory,Inventory
+ Monthly P&L ,Analysis Services,SSAS-FIN-01,Finance,Profitability
+Monthly P&L,Analysis Services,SSAS-FIN-01,Finance,GeneralLedger
+Budget vs Actual,Analysis Services,SSAS-FIN-01,Finance,Budget
+Budget vs Actual,Analysis Services,SSAS-FIN-01,Finance,GeneralLedger
+Board Pack,Analysis Services,SSAS-FIN-01,Executive,ExecutiveSummary
+HR Headcount Report,Analysis Services,SSAS-PROD-01,HR,Headcount
+hr headcount report,analysis services,ssas-prod-01,hr,headcount
+Demand Planning,Analysis Services,SSAS-PROD-02,Forecast,DemandForecast
+Executive KPI Scorecard,Analysis Services,SSAS-FIN-01,Executive,ExecutiveSummary
+Executive KPI Scorecard,Analysis Services,SSAS-FIN-01,Finance,Profitability
+Executive KPI Scorecard,Analysis Services,SSAS-PROD-02,Commercial,SalesPerformance
+Ops Daily Extract,SQL Server database,SQL-PROD-01,SalesDW,
+Ops Daily Extract,SQL Server database,SQL-PROD-01,SalesDW,

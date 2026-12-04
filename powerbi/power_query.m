@@ -20,9 +20,9 @@ let
     Source  = Sql.Database(SqlServer, SqlDatabase),
     Data    = Source{[Schema = "lineage", Item = "vCube"]}[Data],
     Renamed = Table.RenameColumns(Data, {
-                {"CubeID", "Related CubeID"}, {"ServerName", "Related Server"},
+                {"CubeID", "Related CubeID"}, {"ObjectType", "Related Type"}, {"ServerName", "Related Server"},
                 {"DatabaseName", "Related Database"}, {"CubeName", "Related Cube"},
-                {"CubeLabel", "Related Cube Label"}})
+                {"ObjectName", "Related Name"}, {"CubeLabel", "Related Cube Label"}})
 in
     Renamed
 

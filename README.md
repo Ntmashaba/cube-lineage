@@ -1,12 +1,14 @@
 # Cube Lineage – proof of concept
 
-Shows, for every cube:
+Shows, for every source (an Analysis Services cube, a SQL Server database, or any other
+**Source Type** in your data):
 
-- which cubes it **reads from** (upstream), directly and through other cubes
-- which cubes **read from it** (downstream), directly and indirectly
+- what it **reads from** (upstream), directly and through other sources
+- what **reads from it** (downstream), directly and indirectly
 - which **reports** use it, and which reports would be affected if it changed
 
-…and for every report, which cubes it depends on, including everything upstream.
+…and for every report, which sources it depends on, including everything upstream.
+Every view can be filtered by Source Type.
 
 There are two ways to view it, and both start from the same Excel layout:
 
@@ -75,7 +77,23 @@ cube-lineage-poc/
 2. Double-click `lineage-explorer.html`. It opens in your browser.
 3. Click **Choose Excel file** (or drag the workbook onto the page) → pick
    `data/cube_lineage_sample.xlsx`. You can also click **Try the sample data**.
-4. Check the column mapping (it guesses from the headers) → **Build lineage**.
+4. Check the column mapping (it guesses from the headers). Under each card it shows
+   **rows read · usable · distinct links · distinct sources**. Check that "rows read"
+   matches your sheet before you build. Then click **Build lineage**.
+
+**Real-world exports are handled:**
+
+- **Repeated rows:** every distinct link is counted once, whichever columns repeat.
+- **A wrong "used range" stored in the file:** some tools write e.g. `A1:E2` into an
+  export with 500 rows. Earlier versions trusted it and read only the first data row.
+  The range is now measured from the cells actually there.
+- **Title rows above the header:** the header row is detected and can be changed.
+- **Merged cells:** the value is copied into every cell of the merge.
+- **Report name only on the first row of each group:** tick *Fill empty cells from the
+  row above*. The row stats warn you when rows have no report.
+- **Sources that aren't cubes** (SQL Server databases…): map the **Source Type**
+  column and leave Cube blank on those rows; the database becomes the source.
+  A blank type is filled in from other rows naming the same source, when there's only one candidate.
 
 A browser won't let a page read files from disk by itself, so you always pick the
 file once. The column choices are remembered for that workbook layout, so next time
@@ -83,14 +101,17 @@ it's pick file → Build. Everything runs in the browser; nothing is uploaded.
 
 **Using it**
 
-- Pick a cube or report on the left (search covers name, server and database).
+- **Whole map** shows everything (the starting view for up to 150 sources + reports).
+- The type checkboxes on the left (e.g. *Analysis Services*, *SQL Server database*)
+  show or hide each Source Type everywhere: list, graph and overview. Each type gets its own colour.
+- Pick a source or report on the left (search covers name, type, server and database).
 - Toolbar: **Reads from** / **Read by** show each side; **Reports** chooses which
   reports appear; **Levels** limits how far it walks (1 = direct only).
 - Click a box: details on the right (direct/total counts and lists).
   **Double-click** a box, or click a name in the details list, to centre on it.
 - **Expand on canvas** adds the selected item's direct neighbours without
   re-centring, so you can build up a picture step by step.
-- Orange = circular reference; dashed grey = unused cube (no reports, nothing reads it).
+- Orange = circular reference; dashed border = unused (no reports, nothing reads it).
 - **Overview**: every cube with all counts, sortable, filterable, **Export CSV**,
   plus data notes (duplicates removed, cycles, same cube name on several servers).
 - **PNG** downloads the current picture.
@@ -115,6 +136,9 @@ sqlcmd -S localhost -E -b -i sql\00_create_database.sql
 for %f in (sql\01_schema.sql sql\02_load_procedure.sql sql\03_views.sql sql\04_seed_sample_data.sql sql\05_verify_sample.sql) do sqlcmd -S localhost -d CubeLineage -E -b -i %f
 ```
 
+Already ran the first version? Just run 01–05 again. `01_schema.sql` spots the old tables
+(no Source Type) and recreates them, so reload your data afterwards.
+
 Then try:
 
 ```sql
@@ -135,10 +159,15 @@ python loader/load_excel_to_sql.py --excel path/to/yours.xlsx --server localhost
 
 Point `loader/loader_config.json` at your sheet and column names. It supports:
 
-- **two-sheet**: one sheet of report→cube rows, one of cube→source cube rows (the sample).
-- **flat**: one sheet with Report, Server, Database, Cube, Source Server,
-  Source Database, Source Cube. A row with a Report is a report link; a row with a
-  Source Cube is a cube link; a row can be both.
+- **two-sheet**: one sheet of report→source rows (Report, Source Type, Server, Database, Cube),
+  one of cube→source rows (Type, Server, Database, Cube, Source Type, Source Server,
+  Source Database, Source Cube). This is the sample layout.
+- **flat**: one sheet with all of those columns. A row with a Report is a report link;
+  a row with a Source Database/Cube is a cube link; a row can be both.
+
+The loader uses the same rules as the HTML: it finds the header row itself, ignores a wrong
+stored used range, un-merges merged cells, and has `*_fill_down` options for grouped exports.
+Any column you don't have can be `""` in the config.
 
 No Python? Save the two sheets as CSV, then use SSMS **Import Flat File** into
 `lineage.stg_ReportCube` / `lineage.stg_CubeDependency` and run
@@ -157,8 +186,14 @@ Report 1──* ReportCube *──1 Cube 1──* CubeDependency *──1 Cube
                                      (CubeID reads from SourceCubeID)
 ```
 
-- **A cube is Server + Database + Cube.** Names alone aren't unique (the sample
-  has `Sales` on two servers), and a database can share its cube's name.
+"Cube" in the table names means any source.
+
+- **A source is Type + Server + Database + Cube.** Names alone aren't unique (the sample
+  has `Sales` on two servers), and a database can share its cube's name. Cube is
+  blank for whole-database sources such as SQL Server databases (`lineage.Cube.CubeName = ''`,
+  `ObjectName` in the views falls back to the database name).
+- **Blank Source Type:** filled in when every other mention of the same server/database/cube
+  uses one type; otherwise kept blank and shown as *(no type)*.
 - **Matching ignores case and surrounding spaces** (tabs, line breaks and
   non-breaking spaces count as spaces). SSAS names are case-insensitive, and the
   same rule is used in SQL (`lineage.fn_Clean`), the loader and the HTML.
@@ -184,11 +219,14 @@ Report 1──* ReportCube *──1 Cube 1──* CubeDependency *──1 Cube
 
 ### Sample data scenarios
 
-Multiple cubes per report · cubes shared by reports · database name = cube name ·
-same cube name on two servers · a 4-level chain · a diamond (shared source) ·
+Multiple sources per report · sources shared by reports · database name = cube name ·
+same cube name on two servers · SQL Server databases as sources (Cube blank) · a report
+reading a SQL database directly · a 5-level chain · a diamond (shared source) ·
 cross-server links · a circular reference · an unused cube · a cube used only by
-other cubes · dirty rows (duplicates, case-only duplicate, stray spaces). Details
-are in the workbook's README sheet and `tools/sample_data.py`.
+other cubes · blank types filled from other rows · dirty rows (repeats, case-only
+duplicate, stray spaces). Details are in the workbook's README sheet and `tools/sample_data.py`.
+`tests/messy_fixtures.py` also builds two export-style workbooks (690 rows, wrong used
+range, title rows, merged cells, grouped rows).
 
 ---
 
@@ -196,10 +234,10 @@ are in the workbook's README sheet and `tools/sample_data.py`.
 
 | Part | How | Result |
 |---|---|---|
-| HTML explorer | `tests/test_explorer_browser.py`: real Chrome, opened from `file://`, loads the sample workbook through the file picker, checks column auto-detection, all 15 cubes' numbers against the reference, both layouts, built-in sample, clicking/double-clicking, report focus, cycles, overview sorting, phone width, no console errors | Pass |
+| HTML explorer | `tests/test_explorer_browser.py`: real Chrome, opened from `file://`, loads the sample workbook through the file picker, checks column auto-detection, every source's numbers against the reference, both layouts, the messy and grouped exports, type filter, built-in sample, clicking/double-clicking, report focus, cycles, overview sorting, phone width, no console errors | Pass |
 | SQL lineage logic | `tests/test_sql_views_duckdb.py`: the actual view text from `03_views.sql`, auto-translated to DuckDB and run against the sample model; every count, depth, report dependency and cycle compared with the reference | Pass |
-| Loader | `tests/test_loader.py`: both layouts read correctly, clear error for a wrong column, SQL calls in one transaction (database replaced by a fake) | Pass |
-| T-SQL on a real SQL Server | **Not run.** No SQL Server was available where this was built. Scripts parse cleanly with a T-SQL parser | **Run 04 + 05 first; 05 tells you if anything differs** |
+| Loader | `tests/test_loader.py`: both layouts and both messy exports read correctly, clear error for a wrong column, SQL calls in one transaction (database replaced by a fake) | Pass |
+| T-SQL on a real SQL Server | **Not run.** No SQL Server was available where this was built, so the load procedure (including blank-type filling) hasn't been run anywhere | **Run 04 + 05 first; 05 tells you if anything differs** |
 | Power BI | Guide only (see why in the guide) | Follow the guide; section 7 lists numbers to check |
 
 Run the automated tests:
@@ -227,5 +265,5 @@ python tests/test_explorer_browser.py          # add --shots out/ to save screen
   published advisories about reading crafted malicious files. That's fine for your
   own workbooks; to update it, download 0.20.x from cdn.sheetjs.com and swap the
   path in `tools/build_explorer.py`.
-- If a list cell holds several cubes (e.g. "A; B"), split it into one row per link
+- If a cell holds several sources (e.g. "A; B"), split it into one row per link
   first. Both the loader and the explorer expect one link per row.

@@ -2,7 +2,7 @@
    03_views.sql
    Read-side views. Power BI (or anything else) should read these, not the tables.
 
-     lineage.vCube                 one row per cube, with a friendly label
+     lineage.vCube                 one row per source (cube, SQL database, ...), with a friendly label
      lineage.vReport               one row per report
      lineage.vReportCube           report -> cube it uses directly
      lineage.vCubeUpstreamPaths    every "reads from" path, walked recursively (internal)
@@ -20,10 +20,15 @@ GO
 CREATE OR ALTER VIEW lineage.vCube
 AS
 SELECT  c.CubeID,
+        c.ObjectType,
         c.ServerName,
         c.DatabaseName,
         c.CubeName,
-        CubeLabel = CONCAT(c.CubeName, N'  [', c.ServerName, N' / ', c.DatabaseName, N']')
+        ObjectName = COALESCE(NULLIF(c.CubeName, N''), c.DatabaseName),   -- cube, or the database for whole-database sources
+        CubeLabel  = CONCAT(COALESCE(NULLIF(c.CubeName, N''), c.DatabaseName), N'  [',
+                            CASE WHEN c.ObjectType <> N'' THEN CONCAT(c.ObjectType, N' · ') ELSE N'' END,
+                            c.ServerName,
+                            CASE WHEN c.CubeName <> N'' THEN CONCAT(N' / ', c.DatabaseName) ELSE N'' END, N']')
 FROM lineage.Cube AS c;
 GO
 
@@ -126,9 +131,11 @@ GO
 CREATE OR ALTER VIEW lineage.vCubeSummary
 AS
 SELECT  c.CubeID,
+        c.ObjectType,
         c.ServerName,
         c.DatabaseName,
         c.CubeName,
+        c.ObjectName,
         c.CubeLabel,
         n.DirectUpstream,
         n.TotalUpstream,
@@ -139,7 +146,7 @@ SELECT  c.CubeID,
         n.InCycle,
         Status = CASE
                     WHEN n.DirectReports = 0 AND n.DirectDownstream = 0 THEN N'Unused'
-                    WHEN n.DirectReports = 0                            THEN N'Feeds other cubes only'
+                    WHEN n.DirectReports = 0                            THEN N'Feeds other sources only'
                     ELSE N'Used by reports'
                  END,
         ReadsFrom = (SELECT STRING_AGG(CAST(s.CubeLabel AS nvarchar(max)), N'; ') WITHIN GROUP (ORDER BY s.CubeLabel)
