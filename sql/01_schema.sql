@@ -1,22 +1,28 @@
 /* =============================================================================
    01_schema.sql
-   Creates the [lineage] schema with staging tables (raw Excel rows) and the
-   normalised core model:
+   Creates the [lineage] schema: one staging table that takes the Excel rows as
+   they are, and the normalised model built from them.
 
-        Report 1---* ReportCube *---1 Cube 1---* CubeDependency *---1 Cube
-                                                (CubeID reads from SourceCubeID)
+   Input rows:   Report | Cube | Source Type | Server | Database
+     <Cube> reads from <Database> on <Server> (a <Source Type>);
+     if Report is filled in, <Report> uses <Cube>;
+     a Report with no Cube reads the Database directly.
 
-   "Cube" here means any source: an Analysis Services cube, a SQL Server
-   database, etc. A source is identified by
-        ObjectType + ServerName + DatabaseName + CubeName
-   where CubeName is '' for sources that are a whole database.
+   Model:
+        Report 1---* ReportNode *---1 Node 1---* NodeDependency *---1 Node
+                                              (NodeID reads from SourceNodeID)
 
-   Safe to re-run: objects are only created when missing. If an older version of
-   these tables (without ObjectType / SourceType) exists, they are dropped and
-   recreated. Reload your data afterwards.
-   All text columns use an explicit case-insensitive collation so the model
-   behaves the same whatever the database default collation is, and so that
-   temp tables in the load procedure never hit a collation conflict.
+   A Node is either
+     - a Cube   : identified by its name (NodeKind = 'Cube', ServerName = '')
+     - a Source : anything else, identified by type + server + database
+                  (NodeKind = 'Source', Name = the database)
+   A source whose Source Type matches lineage.CubeTypePattern (Analysis
+   Services, SSAS, Tabular...) IS a cube: its Database value is the cube's name.
+
+   Safe to re-run. Tables from earlier versions of this project are dropped and
+   recreated (reload your data afterwards). All text columns use an explicit
+   case-insensitive collation, so the model behaves the same whatever the
+   database default is and temp tables never hit a collation conflict.
    ============================================================================= */
 SET NOCOUNT ON;
 GO
@@ -25,121 +31,132 @@ IF SCHEMA_ID(N'lineage') IS NULL
     EXEC (N'CREATE SCHEMA lineage AUTHORIZATION dbo;');
 GO
 
-/* ---------- Upgrade from the first version (no source types) ---------------- */
-IF OBJECT_ID(N'lineage.Cube', N'U') IS NOT NULL AND COL_LENGTH(N'lineage.Cube', N'ObjectType') IS NULL
+/* ---------- Remove objects from earlier versions ----------------------------- */
+DECLARE @old TABLE (name sysname, kind char(1));
+INSERT INTO @old VALUES
+    (N'lineage.vCubeSummary','V'), (N'lineage.vReportDependency','V'), (N'lineage.vCubeCycle','V'),
+    (N'lineage.vCubeLineage','V'), (N'lineage.vCubeUpstreamPaths','V'), (N'lineage.vReportCube','V'),
+    (N'lineage.vCube','V'),
+    (N'lineage.ReportCube','U'), (N'lineage.CubeDependency','U'), (N'lineage.Cube','U'),
+    (N'lineage.stg_ReportCube','U'), (N'lineage.stg_CubeDependency','U');
+DECLARE @name sysname, @kind char(1), @sql nvarchar(400);
+DECLARE c CURSOR LOCAL FAST_FORWARD FOR SELECT name, kind FROM @old;
+OPEN c;
+FETCH NEXT FROM c INTO @name, @kind;
+WHILE @@FETCH_STATUS = 0
 BEGIN
-    PRINT 'Older lineage tables found: dropping them so they can be recreated with source types. Reload your data afterwards.';
-    IF OBJECT_ID(N'lineage.ReportCube', N'U') IS NOT NULL     DROP TABLE lineage.ReportCube;
-    IF OBJECT_ID(N'lineage.CubeDependency', N'U') IS NOT NULL DROP TABLE lineage.CubeDependency;
-    DROP TABLE lineage.Cube;
+    IF OBJECT_ID(@name, @kind) IS NOT NULL
+    BEGIN
+        SET @sql = CASE @kind WHEN 'V' THEN N'DROP VIEW ' ELSE N'DROP TABLE ' END + @name + N';';
+        EXEC (@sql);
+        PRINT 'Removed old object ' + @name;
+    END;
+    FETCH NEXT FROM c INTO @name, @kind;
 END;
-IF OBJECT_ID(N'lineage.stg_ReportCube', N'U') IS NOT NULL AND COL_LENGTH(N'lineage.stg_ReportCube', N'SourceType') IS NULL
-    DROP TABLE lineage.stg_ReportCube;
-IF OBJECT_ID(N'lineage.stg_CubeDependency', N'U') IS NOT NULL AND COL_LENGTH(N'lineage.stg_CubeDependency', N'SourceType') IS NULL
-    DROP TABLE lineage.stg_CubeDependency;
+CLOSE c;
+DEALLOCATE c;
+-- LoadLog from earlier versions has different columns
+IF OBJECT_ID(N'lineage.LoadLog', N'U') IS NOT NULL AND COL_LENGTH(N'lineage.LoadLog', N'Nodes') IS NULL
+    DROP TABLE lineage.LoadLog;
 GO
 
-/* ---------- Staging: one row per Excel row, everything nullable text --------- */
-
-IF OBJECT_ID(N'lineage.stg_ReportCube', N'U') IS NULL
-CREATE TABLE lineage.stg_ReportCube
+/* ---------- Staging: the Excel rows as they are ------------------------------ */
+IF OBJECT_ID(N'lineage.stg_Lineage', N'U') IS NULL
+CREATE TABLE lineage.stg_Lineage
 (
-    RowNo        int IDENTITY(1,1) NOT NULL CONSTRAINT PK_stg_ReportCube PRIMARY KEY,
+    RowNo        int IDENTITY(1,1) NOT NULL CONSTRAINT PK_stg_Lineage PRIMARY KEY,
+    SheetName    nvarchar(128) COLLATE Latin1_General_100_CI_AS NULL,   -- which sheet the row came from (info only)
     ReportName   nvarchar(400) COLLATE Latin1_General_100_CI_AS NULL,
+    CubeName     nvarchar(200) COLLATE Latin1_General_100_CI_AS NULL,
     SourceType   nvarchar(100) COLLATE Latin1_General_100_CI_AS NULL,   -- e.g. Analysis Services, SQL Server database
-    CubeServer   nvarchar(200) COLLATE Latin1_General_100_CI_AS NULL,
-    CubeDatabase nvarchar(200) COLLATE Latin1_General_100_CI_AS NULL,
-    CubeName     nvarchar(200) COLLATE Latin1_General_100_CI_AS NULL,   -- blank for a whole-database source
-    LoadedAt     datetime2(0) NOT NULL CONSTRAINT DF_stg_ReportCube_LoadedAt DEFAULT (SYSDATETIME())
+    ServerName   nvarchar(200) COLLATE Latin1_General_100_CI_AS NULL,
+    DatabaseName nvarchar(200) COLLATE Latin1_General_100_CI_AS NULL,
+    LoadedAt     datetime2(0) NOT NULL CONSTRAINT DF_stg_Lineage_LoadedAt DEFAULT (SYSDATETIME())
 );
 GO
 
-IF OBJECT_ID(N'lineage.stg_CubeDependency', N'U') IS NULL
-CREATE TABLE lineage.stg_CubeDependency
+/* ---------- Which Source Types are cubes ------------------------------------- */
+/* LIKE patterns. A row whose Source Type matches one of these points at a cube,
+   and its Database value is that cube's name. Add your own labels here. */
+IF OBJECT_ID(N'lineage.CubeTypePattern', N'U') IS NULL
+CREATE TABLE lineage.CubeTypePattern
 (
-    RowNo          int IDENTITY(1,1) NOT NULL CONSTRAINT PK_stg_CubeDependency PRIMARY KEY,
-    CubeType       nvarchar(100) COLLATE Latin1_General_100_CI_AS NULL,
-    CubeServer     nvarchar(200) COLLATE Latin1_General_100_CI_AS NULL,
-    CubeDatabase   nvarchar(200) COLLATE Latin1_General_100_CI_AS NULL,
-    CubeName       nvarchar(200) COLLATE Latin1_General_100_CI_AS NULL,
-    SourceType     nvarchar(100) COLLATE Latin1_General_100_CI_AS NULL,
-    SourceServer   nvarchar(200) COLLATE Latin1_General_100_CI_AS NULL,
-    SourceDatabase nvarchar(200) COLLATE Latin1_General_100_CI_AS NULL,
-    SourceCube     nvarchar(200) COLLATE Latin1_General_100_CI_AS NULL,
-    LoadedAt       datetime2(0) NOT NULL CONSTRAINT DF_stg_CubeDependency_LoadedAt DEFAULT (SYSDATETIME())
+    Pattern nvarchar(100) COLLATE Latin1_General_100_CI_AS NOT NULL CONSTRAINT PK_CubeTypePattern PRIMARY KEY
 );
 GO
+IF NOT EXISTS (SELECT 1 FROM lineage.CubeTypePattern)
+    INSERT INTO lineage.CubeTypePattern (Pattern)
+    VALUES (N'%analysis%'), (N'%ssas%'), (N'%tabular%'), (N'%olap%'), (N'%cube%');
+GO
 
-/* ---------- Core model ------------------------------------------------------ */
-
-IF OBJECT_ID(N'lineage.Cube', N'U') IS NULL
-CREATE TABLE lineage.Cube
+/* ---------- Core model ------------------------------------------------------- */
+IF OBJECT_ID(N'lineage.Node', N'U') IS NULL
+CREATE TABLE lineage.Node
 (
-    CubeID       int IDENTITY(1,1) NOT NULL CONSTRAINT PK_Cube PRIMARY KEY,
-    ObjectType   nvarchar(100) COLLATE Latin1_General_100_CI_AS NOT NULL,  -- '' when unknown
-    ServerName   nvarchar(200) COLLATE Latin1_General_100_CI_AS NOT NULL,  -- '' when unknown
-    DatabaseName nvarchar(200) COLLATE Latin1_General_100_CI_AS NOT NULL,  -- '' when unknown
-    CubeName     nvarchar(200) COLLATE Latin1_General_100_CI_AS NOT NULL,  -- '' for a whole-database source
-    -- A source is identified by type + server + database + cube, never by name alone
-    CONSTRAINT UQ_Cube_Identity UNIQUE (ObjectType, ServerName, DatabaseName, CubeName),
-    CONSTRAINT CK_Cube_HasName CHECK (DatabaseName <> N'' OR CubeName <> N'')
+    NodeID     int IDENTITY(1,1) NOT NULL CONSTRAINT PK_Node PRIMARY KEY,
+    NodeKind   nvarchar(10)  COLLATE Latin1_General_100_CI_AS NOT NULL
+               CONSTRAINT CK_Node_Kind CHECK (NodeKind IN (N'Cube', N'Source')),
+    ObjectType nvarchar(100) COLLATE Latin1_General_100_CI_AS NOT NULL,   -- '' when unknown
+    ServerName nvarchar(200) COLLATE Latin1_General_100_CI_AS NOT NULL,   -- '' for cubes / unknown
+    Name       nvarchar(200) COLLATE Latin1_General_100_CI_AS NOT NULL,   -- cube name, or database name
+    CONSTRAINT UQ_Node_Identity UNIQUE (NodeKind, ObjectType, ServerName, Name),
+    CONSTRAINT CK_Node_Name CHECK (Name <> N'')
 );
 GO
+-- All cubes share ObjectType (the cube label) and ServerName '', so UQ_Node_Identity also
+-- makes a cube unique by name. (A filtered unique index would say this more directly, but it
+-- needs QUOTED_IDENTIFIER ON in every session that writes, which sqlcmd doesn't set by default.)
 
 IF OBJECT_ID(N'lineage.Report', N'U') IS NULL
 CREATE TABLE lineage.Report
 (
     ReportID   int IDENTITY(1,1) NOT NULL CONSTRAINT PK_Report PRIMARY KEY,
-    ReportName nvarchar(400) COLLATE Latin1_General_100_CI_AS NOT NULL
-        CONSTRAINT UQ_Report_ReportName UNIQUE
+    ReportName nvarchar(400) COLLATE Latin1_General_100_CI_AS NOT NULL CONSTRAINT UQ_Report_ReportName UNIQUE
 );
 GO
 
-IF OBJECT_ID(N'lineage.ReportCube', N'U') IS NULL
-CREATE TABLE lineage.ReportCube
+IF OBJECT_ID(N'lineage.ReportNode', N'U') IS NULL
+CREATE TABLE lineage.ReportNode
 (
-    ReportID int NOT NULL CONSTRAINT FK_ReportCube_Report REFERENCES lineage.Report (ReportID),
-    CubeID   int NOT NULL CONSTRAINT FK_ReportCube_Cube   REFERENCES lineage.Cube (CubeID),
-    CONSTRAINT PK_ReportCube PRIMARY KEY (ReportID, CubeID)
+    ReportID int NOT NULL CONSTRAINT FK_ReportNode_Report REFERENCES lineage.Report (ReportID),
+    NodeID   int NOT NULL CONSTRAINT FK_ReportNode_Node   REFERENCES lineage.Node (NodeID),
+    CONSTRAINT PK_ReportNode PRIMARY KEY (ReportID, NodeID)
 );
 GO
-
-IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name = N'IX_ReportCube_CubeID'
-               AND object_id = OBJECT_ID(N'lineage.ReportCube'))
-    CREATE INDEX IX_ReportCube_CubeID ON lineage.ReportCube (CubeID);
+IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name = N'IX_ReportNode_NodeID' AND object_id = OBJECT_ID(N'lineage.ReportNode'))
+    CREATE INDEX IX_ReportNode_NodeID ON lineage.ReportNode (NodeID);
 GO
 
-IF OBJECT_ID(N'lineage.CubeDependency', N'U') IS NULL
-CREATE TABLE lineage.CubeDependency
+IF OBJECT_ID(N'lineage.NodeDependency', N'U') IS NULL
+CREATE TABLE lineage.NodeDependency
 (
-    CubeID       int NOT NULL CONSTRAINT FK_CubeDependency_Cube   REFERENCES lineage.Cube (CubeID),
-    SourceCubeID int NOT NULL CONSTRAINT FK_CubeDependency_Source REFERENCES lineage.Cube (CubeID),
-    CONSTRAINT PK_CubeDependency PRIMARY KEY (CubeID, SourceCubeID),
-    CONSTRAINT CK_CubeDependency_NotSelf CHECK (CubeID <> SourceCubeID)
+    NodeID       int NOT NULL CONSTRAINT FK_NodeDependency_Node   REFERENCES lineage.Node (NodeID),
+    SourceNodeID int NOT NULL CONSTRAINT FK_NodeDependency_Source REFERENCES lineage.Node (NodeID),
+    CONSTRAINT PK_NodeDependency PRIMARY KEY (NodeID, SourceNodeID),
+    CONSTRAINT CK_NodeDependency_NotSelf CHECK (NodeID <> SourceNodeID)
 );
 GO
-
-IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name = N'IX_CubeDependency_SourceCubeID'
-               AND object_id = OBJECT_ID(N'lineage.CubeDependency'))
-    CREATE INDEX IX_CubeDependency_SourceCubeID ON lineage.CubeDependency (SourceCubeID);
+IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name = N'IX_NodeDependency_SourceNodeID' AND object_id = OBJECT_ID(N'lineage.NodeDependency'))
+    CREATE INDEX IX_NodeDependency_SourceNodeID ON lineage.NodeDependency (SourceNodeID);
 GO
 
 IF OBJECT_ID(N'lineage.LoadLog', N'U') IS NULL
 CREATE TABLE lineage.LoadLog
 (
-    LoadID                int IDENTITY(1,1) NOT NULL CONSTRAINT PK_LoadLog PRIMARY KEY,
-    LoadedAt              datetime2(0) NOT NULL CONSTRAINT DF_LoadLog_LoadedAt DEFAULT (SYSDATETIME()),
-    LoadedBy              nvarchar(256) NOT NULL CONSTRAINT DF_LoadLog_LoadedBy DEFAULT (SUSER_SNAME()),
-    StagingReportRows     int NOT NULL,
-    StagingDependencyRows int NOT NULL,
-    Reports               int NOT NULL,
-    Cubes                 int NOT NULL,
-    ReportCubeLinks       int NOT NULL,
-    CubeDependencyLinks   int NOT NULL
+    LoadID       int IDENTITY(1,1) NOT NULL CONSTRAINT PK_LoadLog PRIMARY KEY,
+    LoadedAt     datetime2(0) NOT NULL CONSTRAINT DF_LoadLog_LoadedAt DEFAULT (SYSDATETIME()),
+    LoadedBy     nvarchar(256) NOT NULL CONSTRAINT DF_LoadLog_LoadedBy DEFAULT (SUSER_SNAME()),
+    StagingRows  int NOT NULL,
+    UsableRows   int NOT NULL,
+    Reports      int NOT NULL,
+    Nodes        int NOT NULL,
+    ReportLinks  int NOT NULL,
+    Dependencies int NOT NULL,
+    CubeLabel    nvarchar(100) NOT NULL
 );
 GO
 
-/* ---------- Helper: the one cleaning rule used everywhere ------------------- */
+/* ---------- Helper: the one cleaning rule used everywhere -------------------- */
 /* Tabs, line breaks and non-breaking spaces become spaces, then trim.
    Blank becomes NULL. (Same rule as the Python loader and the HTML explorer.) */
 CREATE OR ALTER FUNCTION lineage.fn_Clean (@value nvarchar(400))

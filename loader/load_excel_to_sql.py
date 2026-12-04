@@ -1,14 +1,18 @@
 """
 Loads the lineage workbook into SQL Server.
 
-  1. Reads the sheets/columns named in loader_config.json
+Every sheet listed in loader_config.json holds rows of
+    Report | Cube | Source Type | Server | Database
+meaning: <Cube> reads from <Database> on <Server> (a <Source Type>), and if
+Report is filled in, <Report> uses <Cube>.
+
+  1. Reads each sheet
      - the header row is found automatically (title rows above it are fine)
      - merged cells are un-merged (the value is copied into every cell)
      - the sheet's stored "used range" is ignored, so exports that record a
        wrong size (e.g. A1:E2 for 500 rows) are read in full
-  2. Empties lineage.stg_ReportCube and lineage.stg_CubeDependency
-  3. Inserts the raw rows (repeats are fine: SQL counts each link once)
-  4. Runs lineage.usp_LoadFromStaging (cleans, de-duplicates, rebuilds the model)
+  2. Empties lineage.stg_Lineage and inserts the raw rows (repeats are fine)
+  3. Runs lineage.usp_LoadFromStaging, which builds the model
   All in one transaction - if anything fails, nothing changes.
 
 Examples (run from the repo root):
@@ -22,7 +26,7 @@ Examples (run from the repo root):
   # SQL authentication (password read from the SQL_PASSWORD environment variable)
   python loader/load_excel_to_sql.py --excel my.xlsx --server myserver --database CubeLineage --user etl_user
 
-  # Your own sheet layout
+  # Your own sheets / column names
   python loader/load_excel_to_sql.py --excel my.xlsx --config my_config.json --dry-run
 
 Requires: Python 3.9+, `pip install -r loader/requirements.txt`,
@@ -36,10 +40,7 @@ import sys
 from openpyxl import load_workbook
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-
-REPORT_FIELDS = ["report", "type", "server", "database", "cube"]
-DEP_FIELDS = ["type", "server", "database", "cube", "source_type", "source_server", "source_database", "source_cube"]
-FLAT_FIELDS = ["report"] + DEP_FIELDS
+FIELDS = ["report", "cube", "source_type", "server", "database"]
 
 
 class LoaderError(Exception):
@@ -76,33 +77,31 @@ def sheet_rows(wb, sheet_name):
             row = rows[r]
             while len(row) < rng.max_col:
                 row.append(None)
-            for c in range(rng.min_col - 1, rng.max_col):
-                row[c] = top_left
+            for col in range(rng.min_col - 1, rng.max_col):
+                row[col] = top_left
     return rows
 
 
-def read_sheet(wb, sheet_name, column_map, fields):
-    """Returns a list of tuples in `fields` order. Unmapped ("") columns come back as None."""
+def read_sheet(wb, sheet_name, column_map):
+    """Returns a list of [report, cube, source_type, server, database]; unmapped columns are None."""
     rows = sheet_rows(wb, sheet_name)
-    wanted = {f: norm_header(column_map.get(f, "")) for f in fields}
+    wanted = {f: norm_header(column_map.get(f, "")) for f in FIELDS}
     needed = [w for w in wanted.values() if w]
-    # header = first of the top 30 rows that contains every mapped column name
+    if not (wanted["cube"] or (wanted["report"] and wanted["database"])):
+        raise LoaderError(f"Sheet '{sheet_name}': map at least Cube, or Report and Database.")
     header_idx = None
-    for i, row in enumerate(rows[:30]):
+    for i, row in enumerate(rows[:30]):            # header = first of the top 30 rows with every mapped name
         names = {norm_header(v) for v in row}
         if all(w in names for w in needed):
             header_idx = i
             break
     if header_idx is None:
         first = next((r for r in rows if any(not blank(v) for v in r)), [])
-        missing = [column_map[f] for f in fields if wanted[f]]
         raise LoaderError(
-            f"Could not find a header row on sheet '{sheet_name}' containing all of {missing}. "
-            f"First non-empty row: {[v for v in first if v is not None]}"
-        )
+            f"Could not find a header row on sheet '{sheet_name}' containing all of "
+            f"{[column_map[f] for f in FIELDS if wanted[f]]}. First non-empty row: {[v for v in first if v is not None]}")
     header = [norm_header(v) for v in rows[header_idx]]
-    positions = [header.index(wanted[f]) if wanted[f] else None for f in fields]
-
+    positions = [header.index(wanted[f]) if wanted[f] else None for f in FIELDS]
     out = []
     for row in rows[header_idx + 1:]:
         vals = [cell_text(row[i]) if i is not None and i < len(row) else None for i in positions]
@@ -111,53 +110,40 @@ def read_sheet(wb, sheet_name, column_map, fields):
     return out
 
 
-def fill_down(rows, group, skip_if=None):
-    """Copy a group of columns from the row above when the whole group is empty (grouped exports)."""
+def fill_down(rows, col):
     prev = None
     for r in rows:
-        if prev is not None and all(blank(r[i]) for i in group) and not (skip_if and skip_if(r)):
-            for i in group:
-                r[i] = prev[i]
+        if prev is not None and blank(r[col]):
+            r[col] = prev[col]
         prev = r
-    return rows
 
 
 def read_workbook(path, config):
+    """Returns a list of (sheet, report, cube, source_type, server, database)."""
     if not os.path.exists(path):
         raise LoaderError(f"Excel file not found: {path}")
+    if not config.get("sheets"):
+        raise LoaderError("The config has no 'sheets' list.")
     # Not read-only mode: read-only mode trusts the stored used range and can't see merged cells.
     wb = load_workbook(path, data_only=True)
     try:
-        layout = config.get("layout", "two-sheet")
-        if layout == "two-sheet":
-            c = config["two_sheet"]
-            report_rows = read_sheet(wb, c["report_sheet"], c["report_columns"], REPORT_FIELDS)
-            dep_rows = read_sheet(wb, c["dependency_sheet"], c["dependency_columns"], DEP_FIELDS)
-            if c.get("report_fill_down"):
-                fill_down(report_rows, [0])
-            if c.get("dependency_fill_down"):
-                fill_down(dep_rows, [0, 1, 2, 3])
-        elif layout == "flat":
-            c = config["flat"]
-            rows = read_sheet(wb, c["sheet"], c["columns"], FLAT_FIELDS)
-            if c.get("fill_down"):
-                # rows that carry a source are cube links: never give them a report from the row above
-                fill_down(rows, [0], skip_if=lambda r: not (blank(r[7]) and blank(r[8])))
-            report_rows = [r[:5] for r in rows if not blank(r[0])]
-            dep_rows = [r[1:] for r in rows if not (blank(r[7]) and blank(r[8]))]
-        else:
-            raise LoaderError(f"Unknown layout '{layout}' in config (use 'two-sheet' or 'flat').")
+        out = []
+        for s in config["sheets"]:
+            rows = read_sheet(wb, s["sheet"], s["columns"])
+            if s.get("fill_down_report"):
+                fill_down(rows, 0)
+            if s.get("fill_down_cube"):
+                fill_down(rows, 1)
+            out += [(s["sheet"], *r) for r in rows]
+        return out
     finally:
         wb.close()
-    return [tuple(r) for r in report_rows], [tuple(r) for r in dep_rows]
 
 
-def summarise_rows(report_rows, dep_rows):
-    def key(*vals):
-        return tuple((v or "").strip().lower() for v in vals)
-    rep_links = {key(*r) for r in report_rows if not blank(r[0]) and not (blank(r[3]) and blank(r[4]))}
-    dep_links = {key(*r) for r in dep_rows if not (blank(r[2]) and blank(r[3])) and not (blank(r[6]) and blank(r[7]))}
-    return len(rep_links), len(dep_links)
+def describe(rows):
+    usable = [r for r in rows if not blank(r[2]) or (not blank(r[1]) and not blank(r[5]))]
+    distinct = {tuple((v or "").strip().lower() for v in r[1:]) for r in usable}
+    return len(rows), len(usable), len(distinct)
 
 
 def connection_string(args):
@@ -175,12 +161,11 @@ def connection_string(args):
     return ";".join(parts) + ";"
 
 
-def load_to_sql(args, report_rows, dep_rows):
+def load_to_sql(args, rows):
     try:
         import pyodbc
     except ImportError:
         raise LoaderError("pyodbc is not installed. Run: pip install -r loader/requirements.txt")
-
     try:
         conn = pyodbc.connect(connection_string(args), autocommit=False)
     except pyodbc.Error as e:
@@ -192,21 +177,14 @@ def load_to_sql(args, report_rows, dep_rows):
             hint = (f"\nHint: ODBC driver '{args.driver}' is not installed. Install 'ODBC Driver 18 for SQL Server' "
                     "or pass --driver \"ODBC Driver 17 for SQL Server\"")
         raise LoaderError(f"Could not connect: {msg}{hint}")
-
     try:
         cur = conn.cursor()
         cur.fast_executemany = True
-        cur.execute("DELETE FROM lineage.stg_ReportCube; DELETE FROM lineage.stg_CubeDependency;")
-        if report_rows:
+        cur.execute("DELETE FROM lineage.stg_Lineage;")
+        if rows:
             cur.executemany(
-                "INSERT INTO lineage.stg_ReportCube (ReportName, SourceType, CubeServer, CubeDatabase, CubeName) "
-                "VALUES (?,?,?,?,?)",
-                report_rows)
-        if dep_rows:
-            cur.executemany(
-                "INSERT INTO lineage.stg_CubeDependency (CubeType, CubeServer, CubeDatabase, CubeName, "
-                "SourceType, SourceServer, SourceDatabase, SourceCube) VALUES (?,?,?,?,?,?,?,?)",
-                dep_rows)
+                "INSERT INTO lineage.stg_Lineage (SheetName, ReportName, CubeName, SourceType, ServerName, DatabaseName) "
+                "VALUES (?,?,?,?,?,?)", rows)
         cur.execute("EXEC lineage.usp_LoadFromStaging @ClearStaging = 1;")
         result = None
         while True:                      # skip to the procedure's summary result set
@@ -236,20 +214,18 @@ def main(argv=None):
                    help="Accept a self-signed server certificate (typical for local/dev servers)")
     p.add_argument("--dry-run", action="store_true", help="Read and validate the workbook only")
     args = p.parse_args(argv)
-
     try:
         with open(args.config, encoding="utf-8") as f:
             config = json.load(f)
-        report_rows, dep_rows = read_workbook(args.excel, config)
-        n_rep, n_dep = summarise_rows(report_rows, dep_rows)
-        print(f"Read {len(report_rows)} report rows ({n_rep} distinct links) and "
-              f"{len(dep_rows)} cube-link rows ({n_dep} distinct links), layout: {config.get('layout', 'two-sheet')}.")
+        rows = read_workbook(args.excel, config)
+        n, usable, distinct = describe(rows)
+        print(f"Read {n} rows from {len(config['sheets'])} sheet(s): {usable} usable, {distinct} distinct.")
         if args.dry_run:
             print("Dry run - nothing written.")
             return 0
         if not args.server:
             raise LoaderError("--server is required unless --dry-run is used.")
-        result = load_to_sql(args, report_rows, dep_rows)
+        result = load_to_sql(args, rows)
         print("Load complete:", ", ".join(f"{k}={v}" for k, v in (result or {}).items()))
         return 0
     except LoaderError as e:

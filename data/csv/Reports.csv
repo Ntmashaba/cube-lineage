@@ -1,0 +1,25 @@
+﻿Report,Cube,Source Type,Server,Database
+Daily Sales Dashboard,Sales,SQL Server database,SQL-PROD-01,SalesDW
+Daily Sales Dashboard,Returns,SQL Server database,SQL-PROD-01,SalesDW
+Daily Sales Dashboard,Sales,SQL Server database,SQL-PROD-01,SalesDW
+Daily Sales Dashboard,Sales,SQL Server database,SQL-PROD-01,SalesDW
+Regional Sales Review,SalesPerformance,Analysis Services,SSAS-PROD-01,Sales
+Regional Sales Review,SalesPerformance,Analysis Services,SSAS-PROD-01,Returns
+Customer 360,Customer,SQL Server database,SQL-PROD-02,CRM
+Customer 360,SalesPerformance,,,
+Stock Cover Report,StockCover,Analysis Services,SSAS-PROD-01,Inventory
+Stock Cover Report,Inventory,,,
+ Monthly P&L ,Profitability,Analysis Services,SSAS-FIN-01,GeneralLedger
+Monthly P&L,GeneralLedger,SQL Server database,FIN-SQL-01,FinanceDW
+Budget vs Actual,Budget,SQL Server database,FIN-SQL-01,FinanceDW
+Budget vs Actual,GeneralLedger,,,
+Board Pack,ExecutiveSummary,,,
+HR Headcount Report,Headcount,SQL Server database,SQL-PROD-01,HRDB
+hr headcount report,headcount,sql server database,sql-prod-01,hrdb
+Demand Planning,DemandForecast,Analysis Services,SSAS-PROD-02,StockCover
+Executive KPI Scorecard,ExecutiveSummary,Analysis Services,SSAS-FIN-01,Profitability
+Executive KPI Scorecard,Profitability,,,
+Executive KPI Scorecard,SalesPerformance,,,
+Ops Daily Extract,,SQL Server database,SQL-PROD-01,SalesDW
+Ops Daily Extract,,SQL Server database,SQL-PROD-01,SalesDW
+Sales,Sales,,,

@@ -1,46 +1,25 @@
 {
-  "_comment": "Tells the loader where the data sits in your workbook. Header matching ignores case and extra spaces, and the header row is found automatically (title rows above it are fine). Use \"\" for a column your sheet doesn't have. Database or Cube must be mapped on each side; Cube blank in a row = a whole-database source (e.g. a SQL Server database). fill_down: true copies the report name (or the cube) from the row above when an export only shows it on the first row of each group.",
+  "_comment": [
+    "One entry per sheet to load. Every sheet holds rows of: Report | Cube | Source Type | Server | Database.",
+    "A row means: <Cube> reads from <Database> on <Server> (a <Source Type>); if Report is filled in, <Report> uses <Cube>.",
+    "Header matching ignores case and extra spaces, and the header row is found automatically (title rows above it are fine).",
+    "Use \"\" for a column a sheet doesn't have (e.g. a technical sheet with no Report column).",
+    "fill_down_report / fill_down_cube copy the value from the row above when an export only shows it on the first row of each group.",
+    "Which Source Types count as cubes is set in SQL, in the table lineage.CubeTypePattern."
+  ],
 
-  "layout": "two-sheet",
-
-  "two_sheet": {
-    "report_sheet": "ReportCube",
-    "report_columns": {
-      "report": "Report",
-      "type": "Source Type",
-      "server": "Server",
-      "database": "Database",
-      "cube": "Cube"
+  "sheets": [
+    {
+      "sheet": "Reports",
+      "columns": { "report": "Report", "cube": "Cube", "source_type": "Source Type", "server": "Server", "database": "Database" },
+      "fill_down_report": false,
+      "fill_down_cube": false
     },
-    "report_fill_down": false,
-
-    "dependency_sheet": "CubeDependency",
-    "dependency_columns": {
-      "type": "Type",
-      "server": "Server",
-      "database": "Database",
-      "cube": "Cube",
-      "source_type": "Source Type",
-      "source_server": "Source Server",
-      "source_database": "Source Database",
-      "source_cube": "Source Cube"
-    },
-    "dependency_fill_down": false
-  },
-
-  "flat": {
-    "sheet": "Flat (single sheet)",
-    "columns": {
-      "report": "Report",
-      "type": "Type",
-      "server": "Server",
-      "database": "Database",
-      "cube": "Cube",
-      "source_type": "Source Type",
-      "source_server": "Source Server",
-      "source_database": "Source Database",
-      "source_cube": "Source Cube"
-    },
-    "fill_down": false
-  }
+    {
+      "sheet": "Cubes",
+      "columns": { "report": "Report", "cube": "Cube", "source_type": "Source Type", "server": "Server", "database": "Database" },
+      "fill_down_report": false,
+      "fill_down_cube": false
+    }
+  ]
 }
