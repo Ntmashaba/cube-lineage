@@ -1,80 +1,89 @@
 """
-Canonical dummy data for the lineage proof of concept.
+Canonical dummy data for the lineage proof of concept, in the same shape as the
+real tracker:   Report | Cube | Source Type | Server | Database
 
-A "source" is anything a report or cube reads from. Its identity is
-  Source Type + Server + Database + Cube
-where Cube is blank for sources that are a whole database (e.g. a SQL Server database).
+Read a row as: <Cube> reads from <Database> on <Server> (a <Source Type>),
+and if Report is filled in, <Report> uses <Cube>.
+When Source Type is Analysis Services, the Database value is the name of another cube.
+
+Two sheets, like two kinds of data set:
+  Reports - rows that name a report (some with the cube's source too, some with just the cube)
+  Cubes   - technical rows with no report: which cube reads from which database / cube
 
 Scenarios covered:
-  * Report uses several sources ............. "Daily Sales Dashboard", "Executive KPI Scorecard"
-  * Source used by several reports .......... SalesPerformance, ExecutiveSummary, GeneralLedger
-  * Database name == cube name .............. SSAS-PROD-01 / Sales / Sales
-  * Same cube name on two servers ........... Sales on SSAS-PROD-01 and on SSAS-PROD-02
-  * Non-cube sources (SQL Server databases) . SalesDW, FinanceDW, InventoryDB (Cube column blank)
-  * Report reading a SQL database directly .. "Ops Daily Extract"
-  * Multi-level chain (5 levels) ............ SalesDW -> Sales -> SalesPerformance -> Profitability -> ExecutiveSummary
-  * Diamond (shared source) ................. Sales feeds both SalesPerformance and StockCover
-  * Cross-server dependency ................. Profitability (FIN-01) reads SalesPerformance (PROD-02)
-  * Circular reference ...................... DemandForecast <-> ForecastAdjustments
-  * Unused cube (no reports, no readers) .... Sales_Staging_OLD
-  * No direct report, only cube consumers ... ForecastAdjustments
-  * Blank Source Type ....................... resolved from other rows when the name is unambiguous
-  * Dirty input ............................. exact duplicates, a case-only duplicate, stray whitespace
+  * report row with cube AND its source ...... Daily Sales Dashboard / Sales / SalesDW
+  * report row with just a cube .............. Board Pack / ExecutiveSummary
+  * report reading a SQL database directly ... Ops Daily Extract (no cube)
+  * report named like a cube ................. report "Sales" uses cube "Sales" - kept apart
+  * cube used only by other cubes ............ ForecastAdjustments, Logistics
+  * cube referenced but never described ...... Logistics (only appears as a source)
+  * SQL database with a cube's name .......... SQL database "Inventory" feeds cube "Inventory" - kept apart
+  * blank Source Type, Database = a cube ..... Sales_Staging_OLD reads "Sales" -> the cube Sales
+  * chain of 4 cubes + SQL at the bottom ..... SalesDW > Sales > SalesPerformance > Profitability > ExecutiveSummary
+  * diamond (shared source) .................. Sales feeds SalesPerformance and StockCover
+  * circular reference ....................... DemandForecast <-> ForecastAdjustments
+  * unused cube ............................... Sales_Staging_OLD
+  * dirty input ............................... repeated rows, case-only duplicate, stray spaces
 """
 
 AS = "Analysis Services"
 SQL = "SQL Server database"
 
-# (Report, Source Type, Server, Database, Cube)
-REPORT_CUBE = [
-    ("Daily Sales Dashboard",   AS,  "SSAS-PROD-01", "Sales",       "Sales"),
-    ("Daily Sales Dashboard",   AS,  "SSAS-PROD-01", "Sales",       "Returns"),
-    ("Daily Sales Dashboard",   AS,  "SSAS-PROD-01", "Sales",       "Sales"),          # exact duplicate
-    ("Daily Sales Dashboard",   AS,  "SSAS-PROD-01", "Sales",       "Sales"),          # exact duplicate
-    ("Regional Sales Review",   AS,  "SSAS-PROD-02", "Commercial",  "SalesPerformance"),
-    ("Sales Ops (DR)",          AS,  "SSAS-PROD-02", "Sales",       "Sales"),          # same cube name, other server
-    ("Customer 360",            AS,  "SSAS-PROD-02", "Customer",    "Customer"),
-    ("Customer 360",            AS,  "SSAS-PROD-02", "Commercial",  "SalesPerformance"),
-    ("Stock Cover Report",      AS,  "SSAS-PROD-02", "SupplyChain", "StockCover"),
-    ("Stock Cover Report",      AS,  "SSAS-PROD-01", "Inventory",   "Inventory"),
-    (" Monthly P&L ",           AS,  "SSAS-FIN-01",  "Finance",     "Profitability"),  # stray spaces
-    ("Monthly P&L",             AS,  "SSAS-FIN-01",  "Finance",     "GeneralLedger"),
-    ("Budget vs Actual",        AS,  "SSAS-FIN-01",  "Finance",     "Budget"),
-    ("Budget vs Actual",        AS,  "SSAS-FIN-01",  "Finance",     "GeneralLedger"),
-    ("Board Pack",              AS,  "SSAS-FIN-01",  "Executive",   "ExecutiveSummary"),
-    ("HR Headcount Report",     AS,  "SSAS-PROD-01", "HR",          "Headcount"),
-    ("hr headcount report",     "analysis services", "ssas-prod-01", "hr", "headcount"),  # case-only duplicate
-    ("Demand Planning",         AS,  "SSAS-PROD-02", "Forecast",    "DemandForecast"),
-    ("Executive KPI Scorecard", AS,  "SSAS-FIN-01",  "Executive",   "ExecutiveSummary"),
-    ("Executive KPI Scorecard", AS,  "SSAS-FIN-01",  "Finance",     "Profitability"),
-    ("Executive KPI Scorecard", AS,  "SSAS-PROD-02", "Commercial",  "SalesPerformance"),
-    ("Ops Daily Extract",       SQL, "SQL-PROD-01",  "SalesDW",     ""),               # report on a SQL database
-    ("Ops Daily Extract",       SQL, "SQL-PROD-01",  "SalesDW",     ""),               # exact duplicate
+# (Report, Cube, Source Type, Server, Database)
+REPORT_ROWS = [
+    ("Daily Sales Dashboard",   "Sales",            SQL, "SQL-PROD-01",  "SalesDW"),
+    ("Daily Sales Dashboard",   "Returns",          SQL, "SQL-PROD-01",  "SalesDW"),
+    ("Daily Sales Dashboard",   "Sales",            SQL, "SQL-PROD-01",  "SalesDW"),     # repeated row
+    ("Daily Sales Dashboard",   "Sales",            SQL, "SQL-PROD-01",  "SalesDW"),     # repeated row
+    ("Regional Sales Review",   "SalesPerformance", AS,  "SSAS-PROD-01", "Sales"),
+    ("Regional Sales Review",   "SalesPerformance", AS,  "SSAS-PROD-01", "Returns"),
+    ("Customer 360",            "Customer",         SQL, "SQL-PROD-02",  "CRM"),
+    ("Customer 360",            "SalesPerformance", "",  "",             ""),            # just the cube
+    ("Stock Cover Report",      "StockCover",       AS,  "SSAS-PROD-01", "Inventory"),
+    ("Stock Cover Report",      "Inventory",        "",  "",             ""),
+    (" Monthly P&L ",           "Profitability",    AS,  "SSAS-FIN-01",  "GeneralLedger"),  # stray spaces
+    ("Monthly P&L",             "GeneralLedger",    SQL, "FIN-SQL-01",   "FinanceDW"),
+    ("Budget vs Actual",        "Budget",           SQL, "FIN-SQL-01",   "FinanceDW"),
+    ("Budget vs Actual",        "GeneralLedger",    "",  "",             ""),
+    ("Board Pack",              "ExecutiveSummary", "",  "",             ""),            # just the cube
+    ("HR Headcount Report",     "Headcount",        SQL, "SQL-PROD-01",  "HRDB"),
+    ("hr headcount report",     "headcount",        "sql server database", "sql-prod-01", "hrdb"),  # case-only duplicate
+    ("Demand Planning",         "DemandForecast",   AS,  "SSAS-PROD-02", "StockCover"),
+    ("Executive KPI Scorecard", "ExecutiveSummary", AS,  "SSAS-FIN-01",  "Profitability"),
+    ("Executive KPI Scorecard", "Profitability",    "",  "",             ""),
+    ("Executive KPI Scorecard", "SalesPerformance", "",  "",             ""),
+    ("Ops Daily Extract",       "",                 SQL, "SQL-PROD-01",  "SalesDW"),     # no cube: SQL direct
+    ("Ops Daily Extract",       "",                 SQL, "SQL-PROD-01",  "SalesDW"),     # repeated row
+    ("Sales",                   "Sales",            "",  "",             ""),            # report named like a cube
 ]
 
-# (Type, Server, Database, Cube, Source Type, Source Server, Source Database, Source Cube)
-# Read as: <Cube> reads from <Source>
-CUBE_DEPENDENCY = [
-    (AS, "SSAS-PROD-02", "Commercial",  "SalesPerformance",    AS,  "SSAS-PROD-01", "Sales",       "Sales"),
-    (AS, "SSAS-PROD-02", "Commercial",  "SalesPerformance",    AS,  "SSAS-PROD-01", "Sales",       "Returns"),
-    (AS, "SSAS-PROD-02", "Commercial",  "SalesPerformance",    AS,  "SSAS-PROD-02", "Customer",    "Customer"),
-    (AS, "SSAS-PROD-02", "SupplyChain", "StockCover",          AS,  "SSAS-PROD-01", "Inventory",   "Inventory"),
-    (AS, "SSAS-PROD-02", "SupplyChain", "StockCover",          AS,  "SSAS-PROD-01", "Sales",       "Sales"),
-    (AS, "SSAS-FIN-01",  "Finance",     "Profitability",       AS,  "SSAS-FIN-01",  "Finance",     "GeneralLedger"),
-    (AS, "SSAS-FIN-01",  "Finance",     "Profitability",       AS,  "SSAS-FIN-01",  "Finance",     "Budget"),
-    (AS, "SSAS-FIN-01",  "Finance",     "Profitability",       AS,  "SSAS-PROD-02", "Commercial",  "SalesPerformance"),
-    (AS, "SSAS-FIN-01",  "Executive",   "ExecutiveSummary",    AS,  "SSAS-FIN-01",  "Finance",     "Profitability"),
-    (AS, "SSAS-FIN-01",  "Executive",   "ExecutiveSummary",    AS,  "SSAS-PROD-02", "SupplyChain", "StockCover"),
-    (AS, "SSAS-FIN-01",  "Executive",   "ExecutiveSummary",    AS,  "SSAS-PROD-01", "HR",          "Headcount"),
-    (AS, "SSAS-PROD-02", "Forecast",    "DemandForecast",      AS,  "SSAS-PROD-02", "SupplyChain", "StockCover"),
-    (AS, "SSAS-PROD-02", "Forecast",    "DemandForecast",      AS,  "SSAS-PROD-02", "Forecast",    "ForecastAdjustments"),
-    (AS, "SSAS-PROD-02", "Forecast",    "ForecastAdjustments", AS,  "SSAS-PROD-02", "Forecast",    "DemandForecast"),  # cycle
-    ("", "SSAS-PROD-01", "Staging",     "Sales_Staging_OLD",   "",  "SSAS-PROD-01", "Sales",       "Sales"),           # blank types
-    (AS, "SSAS-PROD-02", "Commercial",  "SalesPerformance",    AS,  "SSAS-PROD-01", "Sales",       "Sales"),           # duplicate
-    # cubes reading from SQL Server databases (whole-database sources: Cube blank)
-    (AS, "SSAS-PROD-01", "Sales",       "Sales",               SQL, "SQL-PROD-01",  "SalesDW",     ""),
-    (AS, "SSAS-PROD-01", "Sales",       "Returns",             SQL, "SQL-PROD-01",  "SalesDW",     ""),
-    (AS, "SSAS-PROD-01", "Inventory",   "Inventory",           SQL, "SQL-PROD-01",  "InventoryDB", ""),
-    (AS, "SSAS-FIN-01",  "Finance",     "GeneralLedger",       SQL, "FIN-SQL-01",   "FinanceDW",   ""),
-    (AS, "SSAS-FIN-01",  "Finance",     "Budget",              SQL, "FIN-SQL-01",   "FinanceDW",   ""),
+# Rows with no report: the technical "what reads from what" data set
+CUBE_ROWS = [
+    ("", "Sales",               SQL, "SQL-PROD-01",  "SalesDW"),
+    ("", "Returns",             SQL, "SQL-PROD-01",  "SalesDW"),
+    ("", "Customer",            SQL, "SQL-PROD-02",  "CRM"),
+    ("", "Inventory",           SQL, "SQL-PROD-01",  "Inventory"),        # SQL database named like the cube
+    ("", "Headcount",           SQL, "SQL-PROD-01",  "HRDB"),
+    ("", "GeneralLedger",       SQL, "FIN-SQL-01",   "FinanceDW"),
+    ("", "Budget",              SQL, "FIN-SQL-01",   "FinanceDW"),
+    ("", "SalesPerformance",    AS,  "SSAS-PROD-01", "Sales"),
+    ("", "SalesPerformance",    AS,  "SSAS-PROD-01", "Returns"),
+    ("", "SalesPerformance",    AS,  "SSAS-PROD-02", "Customer"),
+    ("", "StockCover",          AS,  "SSAS-PROD-01", "Inventory"),
+    ("", "StockCover",          AS,  "SSAS-PROD-01", "Sales"),
+    ("", "StockCover",          AS,  "SSAS-PROD-02", "Logistics"),       # cube never described itself
+    ("", "Profitability",       AS,  "SSAS-FIN-01",  "GeneralLedger"),
+    ("", "Profitability",       AS,  "SSAS-FIN-01",  "Budget"),
+    ("", "Profitability",       AS,  "SSAS-PROD-02", "SalesPerformance"),
+    ("", "ExecutiveSummary",    AS,  "SSAS-FIN-01",  "Profitability"),
+    ("", "ExecutiveSummary",    AS,  "SSAS-PROD-02", "StockCover"),
+    ("", "ExecutiveSummary",    AS,  "SSAS-PROD-01", "Headcount"),
+    ("", "DemandForecast",      AS,  "SSAS-PROD-02", "StockCover"),
+    ("", "DemandForecast",      AS,  "SSAS-PROD-02", "ForecastAdjustments"),
+    ("", "ForecastAdjustments", AS,  "SSAS-PROD-02", "DemandForecast"),  # circular reference
+    ("", "Sales_Staging_OLD",   "",  "SSAS-PROD-01", "Sales"),           # blank type, names a cube
+    ("", "SalesPerformance",    AS,  "SSAS-PROD-01", "Sales"),           # repeated row
 ]
+
+ROWS = REPORT_ROWS + CUBE_ROWS
+HEADERS = ["Report", "Cube", "Source Type", "Server", "Database"]

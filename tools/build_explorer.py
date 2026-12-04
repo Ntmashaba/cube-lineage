@@ -15,8 +15,7 @@ import sys
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(HERE)
 sys.path.insert(0, HERE)
-from generate_sample import DEP_HEADERS, FLAT_HEADERS, RC_HEADERS  # noqa: E402
-from sample_data import CUBE_DEPENDENCY, REPORT_CUBE  # noqa: E402
+from sample_data import CUBE_ROWS, HEADERS, REPORT_ROWS  # noqa: E402
 
 NM = os.path.join(ROOT, "html-explorer", "node_modules")
 LIBS = {
@@ -35,11 +34,9 @@ def main():
         assert marker in src, marker
         src = src.replace(marker, code)
 
-    flat = [list(r) + ["", "", "", ""] for r in REPORT_CUBE] + [[""] + list(r) for r in CUBE_DEPENDENCY]
     sample = {
-        "ReportCube": [RC_HEADERS] + [list(r) for r in REPORT_CUBE],
-        "CubeDependency": [DEP_HEADERS] + [list(r) for r in CUBE_DEPENDENCY],
-        "Flat (single sheet)": [FLAT_HEADERS] + flat,
+        "Reports": [HEADERS] + [list(r) for r in REPORT_ROWS],
+        "Cubes": [HEADERS] + [list(r) for r in CUBE_ROWS],
     }
     src = src.replace("/*__SAMPLE__*/null", json.dumps(sample, ensure_ascii=False).replace("</", "<\\/"))
 

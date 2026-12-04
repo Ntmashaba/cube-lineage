@@ -1,0 +1,25 @@
+﻿Report,Cube,Source Type,Server,Database
+,Sales,SQL Server database,SQL-PROD-01,SalesDW
+,Returns,SQL Server database,SQL-PROD-01,SalesDW
+,Customer,SQL Server database,SQL-PROD-02,CRM
+,Inventory,SQL Server database,SQL-PROD-01,Inventory
+,Headcount,SQL Server database,SQL-PROD-01,HRDB
+,GeneralLedger,SQL Server database,FIN-SQL-01,FinanceDW
+,Budget,SQL Server database,FIN-SQL-01,FinanceDW
+,SalesPerformance,Analysis Services,SSAS-PROD-01,Sales
+,SalesPerformance,Analysis Services,SSAS-PROD-01,Returns
+,SalesPerformance,Analysis Services,SSAS-PROD-02,Customer
+,StockCover,Analysis Services,SSAS-PROD-01,Inventory
+,StockCover,Analysis Services,SSAS-PROD-01,Sales
+,StockCover,Analysis Services,SSAS-PROD-02,Logistics
+,Profitability,Analysis Services,SSAS-FIN-01,GeneralLedger
+,Profitability,Analysis Services,SSAS-FIN-01,Budget
+,Profitability,Analysis Services,SSAS-PROD-02,SalesPerformance
+,ExecutiveSummary,Analysis Services,SSAS-FIN-01,Profitability
+,ExecutiveSummary,Analysis Services,SSAS-PROD-02,StockCover
+,ExecutiveSummary,Analysis Services,SSAS-PROD-01,Headcount
+,DemandForecast,Analysis Services,SSAS-PROD-02,StockCover
+,DemandForecast,Analysis Services,SSAS-PROD-02,ForecastAdjustments
+,ForecastAdjustments,Analysis Services,SSAS-PROD-02,DemandForecast
+,Sales_Staging_OLD,,SSAS-PROD-01,Sales
+,SalesPerformance,Analysis Services,SSAS-PROD-01,Sales

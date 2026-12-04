@@ -141,6 +141,14 @@ table.data td a{color:var(--accent);cursor:pointer;text-decoration:none;font-wei
 .notes{background:var(--panel);border:1px solid var(--line);border-radius:var(--radius);padding:10px 14px;margin-bottom:14px}
 .notes ul{margin:6px 0 0;padding-left:18px}
 .toast{position:fixed;top:66px;left:50%;transform:translateX(-50%);background:var(--ink);color:var(--bg);padding:8px 14px;border-radius:8px;font-size:13px;box-shadow:var(--shadow);z-index:50;max-width:90vw}
+.cards{grid-template-columns:repeat(auto-fill,minmax(480px,1fr))}
+@media (max-width:560px){.cards{grid-template-columns:1fr}}
+.card.off{opacity:.55}
+.cubetypes{margin-top:16px}
+.cubetypes .opts{display:flex;flex-wrap:wrap;gap:6px 16px;margin-top:8px;font-size:13px}
+.cubetypes label{display:inline-flex;gap:6px;align-items:center}
+.filterline{font-size:12px;color:var(--muted);background:var(--accent-soft);border-radius:8px;padding:6px 8px}
+.typechips .all{font-size:12px;color:var(--accent);cursor:pointer;background:none;border:0;padding:0}
 </style>
 </head>
 <body>
@@ -161,7 +169,7 @@ table.data td a{color:var(--accent);cursor:pointer;text-decoration:none;font-wei
 <section id="landing">
   <div class="drop" id="dropZone">
     <h2>Open your lineage workbook</h2>
-    <p>Choose the Excel file that lists which reports use which sources (cubes, SQL databases…), and which cubes read from other sources.</p>
+    <p>Rows of <b>Report · Cube · Source Type · Server · Database</b>: each cube reads from the database on that row, and the report (if there is one) uses the cube.</p>
     <div class="actions">
       <button class="primary" id="btnOpen2">Choose Excel file</button>
       <button id="btnSample">Try the sample data</button>
@@ -174,23 +182,11 @@ table.data td a{color:var(--accent);cursor:pointer;text-decoration:none;font-wei
 <!-- ======================= MAPPING ======================= -->
 <section id="mapping" class="hidden">
   <h2>Which columns hold what?</h2>
-  <div class="muted">I've guessed from the headers, so check each one. A source is identified by <b>Type + Server + Database + Cube</b> together. Leave Cube empty for sources that are a whole database (e.g. a SQL Server database). Repeated rows are fine: every link is counted once. Both link types can come from the same sheet.</div>
-  <div class="cards">
-    <div class="card" id="cardReport">
-      <h3><input type="checkbox" id="useReport" checked> Report → source links</h3>
-      <div class="muted small">Each row: a report uses a source.</div>
-      <div class="grid" id="gridReport"></div>
-      <div class="rowstats" id="statsReport"></div>
-      <div class="preview" id="prevReport"></div>
-    </div>
-    <div class="card" id="cardDep">
-      <h3><input type="checkbox" id="useDep"> Cube → source links</h3>
-      <div class="muted small">Each row: a cube reads from a source (another cube, a SQL database…). Leave unticked if your workbook has none.</div>
-      <div class="grid" id="gridDep"></div>
-      <div class="rowstats" id="statsDep"></div>
-      <div class="preview" id="prevDep"></div>
-    </div>
-  </div>
+  <div class="muted">Each row reads as: <b>Cube</b> reads from <b>Database</b> on <b>Server</b> (a <b>Source Type</b>), and if <b>Report</b> is filled in, that report uses the cube.
+    A report with no cube reads the database directly. Rows without a report (technical rows) still count. Repeated rows are counted once.
+    Tick every sheet that holds rows like these; I've guessed the columns from the headers, so check each one.</div>
+  <div class="cards" id="sheetCards"></div>
+  <div class="card cubetypes" id="cubeTypes"></div>
   <div class="mapbar">
     <button class="primary" id="btnBuild">Build lineage</button>
     <button id="btnCancelMap" class="ghost">Back</button>
@@ -206,12 +202,12 @@ table.data td a{color:var(--accent);cursor:pointer;text-decoration:none;font-wei
         <button data-tab="cube" class="on" id="tabCube">Sources</button>
         <button data-tab="report" id="tabReport">Reports</button>
       </div>
-      <input type="search" id="search" placeholder="Search name, server or database">
+      <input type="search" id="search" placeholder="Search name, type or server">
       <div style="display:flex;gap:6px">
         <select id="listFilter" style="flex:1">
-          <option value="all">All sources</option>
+          <option value="all">All</option>
           <option value="used">Used by reports</option>
-          <option value="feeds">Feeds other sources only</option>
+          <option value="feeds">Feeds other cubes only</option>
           <option value="unused">Unused</option>
           <option value="cycle">In a circular reference</option>
         </select>
@@ -220,14 +216,17 @@ table.data td a{color:var(--accent);cursor:pointer;text-decoration:none;font-wei
           <option value="impact">Most impact</option>
         </select>
       </div>
-      <div class="typechips" id="typeChips"></div>
+      <div>
+        <div class="small muted" style="margin-bottom:4px">Show source types <button class="all" id="btnAllTypes">all</button></div>
+        <div class="typechips" id="typeChips"></div>
+      </div>
     </div>
     <div class="list" id="list"></div>
   </aside>
 
   <div class="stage">
     <div class="toolbar">
-      <button id="btnAll" title="Show every source and report">Whole map</button>
+      <button id="btnAll" title="Show everything of the selected types">Whole map</button>
       <span class="sep"></span>
       <label title="What the selected item reads from"><input type="checkbox" id="optUp" checked> Reads from</label>
       <label title="What reads from the selected item"><input type="checkbox" id="optDown" checked> Read by</label>
@@ -236,7 +235,7 @@ table.data td a{color:var(--accent);cursor:pointer;text-decoration:none;font-wei
           <option value="none">Hide</option>
           <option value="direct">Direct only</option>
           <option value="impact" selected>Direct + downstream</option>
-          <option value="all">Every source shown</option>
+          <option value="all">Every item shown</option>
         </select>
       </label>
       <label>Levels
@@ -250,7 +249,7 @@ table.data td a{color:var(--accent);cursor:pointer;text-decoration:none;font-wei
       <button id="btnPng" title="Download picture">PNG</button>
     </div>
     <div id="cy"></div>
-    <div class="empty-graph" id="emptyGraph">Pick a source or report on the left.<br>Click a box to see its details, double-click to make it the centre.</div>
+    <div class="empty-graph" id="emptyGraph">Nothing to show with the current types.<br>Pick a source or report on the left, or tick more source types.</div>
     <div class="legend" id="legend"></div>
   </div>
 
@@ -261,13 +260,17 @@ table.data td a{color:var(--accent);cursor:pointer;text-decoration:none;font-wei
 <section id="overview" class="hidden">
   <div class="kpis" id="kpis"></div>
   <div class="notes" id="dataNotes"></div>
+  <div class="notes"><span class="small muted">Show source types <button class="all" id="btnAllTypes2" style="font-size:12px;color:var(--accent);background:none;border:0;cursor:pointer">all</button></span>
+    <div class="typechips" id="ovTypeChips" style="margin-top:6px"></div></div>
   <div class="ov-head">
-    <div class="tabs" style="width:260px">
+    <div class="tabs" style="width:420px">
       <button data-ov="cube" class="on">Sources</button>
       <button data-ov="report">Reports</button>
+      <button data-ov="rsrc">Report → sources</button>
     </div>
     <input type="search" id="ovSearch" placeholder="Filter…" style="width:240px">
     <span style="flex:1"></span>
+    <span class="small muted" id="ovTypeNote"></span>
     <button id="btnCsv">Export CSV</button>
   </div>
   <table class="data" id="ovTable"></table>
@@ -287,43 +290,45 @@ const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 /* Same cleaning rule as the SQL function lineage.fn_Clean and the Python loader */
 const clean = (v) => v == null ? "" : String(v).replace(/[\t\n\r ]/g, " ").replace(/^ +| +$/g, "");
-const norm = (v) => clean(v).replace(/ +/g, " ").toLowerCase();   // for search / header matching
-const kp = (v) => clean(v).toLowerCase();                           // for identity (same rule as SQL and Python)
+const norm = (v) => clean(v).replace(/ +/g, " ").toLowerCase();   // search / header matching
+const kp = (v) => clean(v).toLowerCase();                           // identity (same rule as SQL and Python)
 const SEP = "␟";
+const plural = (n, w) => `${n} ${w}${n === 1 ? "" : "s"}`;
 const store = {
   get(k){ try { return JSON.parse(localStorage.getItem(k)); } catch(e){ return null; } },
   set(k,v){ try { localStorage.setItem(k, JSON.stringify(v)); } catch(e){} }
 };
-function toast(msg, ms=4000){ const t=$("toast"); t.textContent=msg; t.classList.remove("hidden"); clearTimeout(toast._t); toast._t=setTimeout(()=>t.classList.add("hidden"), ms); }
-const plural = (n, w) => `${n} ${w}${n === 1 ? "" : "s"}`;
+function toast(msg, ms=5000){ const t=$("toast"); t.textContent=msg; t.classList.remove("hidden"); clearTimeout(toast._t); toast._t=setTimeout(()=>t.classList.add("hidden"), ms); }
+
+/* Source Types that point at a cube (their Database value is a cube's name) - same list as lineage.CubeTypePattern */
+const CUBE_PATTERNS = ["analysis","ssas","tabular","olap","cube"];
+const looksLikeCube = (t) => { const l = kp(t); return !!l && CUBE_PATTERNS.some(p => l.includes(p)); };
 
 /* ============================ state ============================ */
 const S = {
-  fileName:"", sheets:{}, mapping:null, model:null, mappingKey:null,
-  tab:"cube", focus:null, selected:null, extra:new Set(), view:"explorer", hiddenTypes:new Set(),
-  ovTab:"cube", ovSort:{col:null, dir:1}, cy:null
+  fileName:"", sheets:{}, mapping:null, mappingKey:null, model:null,
+  tab:"cube", focus:null, selected:null, extra:new Set(), view:"explorer",
+  shownTypes:null,              // Set of type keys shown; null = all
+  ovTab:"cube", ovSort:{col:null, dir:1}, cy:null, cache:new Map()
 };
 
 /* ============================ reading the workbook ============================ */
 function openFile(file){
   const reader = new FileReader();
   reader.onload = (e) => {
-    try {
-      const wb = XLSX.read(new Uint8Array(e.target.result), {type:"array", cellDates:false});
-      useWorkbook(wb, file.name);
-    } catch(err){ alert("Could not read that file as a spreadsheet:\n" + err.message); }
+    try { useWorkbook(XLSX.read(new Uint8Array(e.target.result), {type:"array", cellDates:false}), file.name); }
+    catch(err){ alert("Could not read that file as a spreadsheet:\n" + err.message); }
   };
   reader.readAsArrayBuffer(file);
 }
-
 /* Some tools write a wrong "used range" into the file (e.g. A1:E2 for 500 rows).
    Ignore it and measure the range from the cells that are really there. */
 function fixRange(ws){
-  let r0 = Infinity, c0 = Infinity, r1 = -1, c1 = -1;
+  let r1 = -1, c1 = -1;
   for (const k in ws){
     if (k[0] === "!") continue;
     const a = XLSX.utils.decode_cell(k);
-    if (a.r < r0) r0 = a.r; if (a.c < c0) c0 = a.c; if (a.r > r1) r1 = a.r; if (a.c > c1) c1 = a.c;
+    if (a.r > r1) r1 = a.r; if (a.c > c1) c1 = a.c;
   }
   if (r1 >= 0) ws["!ref"] = XLSX.utils.encode_range({s:{r:0, c:0}, e:{r:r1, c:c1}});
 }
@@ -341,7 +346,6 @@ function expandMerges(ws){
   }
   return n;
 }
-
 function useWorkbook(wb, name){
   S.fileName = name; S.sheets = {};
   for (const sn of wb.SheetNames){
@@ -356,18 +360,30 @@ function useWorkbook(wb, name){
   }
   if (!Object.keys(S.sheets).length){ alert("This workbook has no data."); return; }
   $("fileName").textContent = name;
-  S.mappingKey = "lineage.mapping.v2." + Object.entries(S.sheets).map(([k,v]) => k + ":" + v.headers.join("|")).join("||");
+  S.mappingKey = "lineage.mapping.v3." + Object.entries(S.sheets).map(([k,v]) => k + ":" + v.headers.join("|")).join("||");
   const saved = store.get(S.mappingKey);
-  showMapping(saved && saved.report && saved.dep ? saved : detectMapping());
+  showMapping(saved && saved.sheets ? saved : detectMapping());
 }
 
-/* header = the row (within the first 30) that matches the most known column names */
+/* ============================ column mapping ============================ */
+const FIELDS = [["report","Report"], ["cube","Cube"], ["source_type","Source type"], ["server","Server"], ["database","Database"]];
+const ALIASES = {
+  report:["report","report name","reportname","report_name","report title","report path"],
+  cube:["cube","cube name","cubename","cube_name","model","model name","perspective"],
+  source_type:["source type","type","data source type","datasource type","connection type","source system type","provider","object type"],
+  server:["server","source server","server name","servername","data source","datasource","instance"],
+  database:["database","source database","database name","db","catalog","initial catalog","source"]
+};
+function findCol(headers, field){
+  const hs = headers.map(norm);
+  for (const a of ALIASES[field]){ const i = hs.indexOf(a); if (i >= 0) return headers[i]; }
+  return "";
+}
 function guessHeaderRow(aoa){
   const known = new Set(Object.values(ALIASES).flat());
   let best = -1, bestScore = 0;
   for (let i = 0; i < Math.min(30, aoa.length); i++){
-    const row = aoa[i] || [];
-    const score = row.filter(v => known.has(norm(v))).length;
+    const score = (aoa[i] || []).filter(v => known.has(norm(v))).length;
     if (score > bestScore){ best = i; bestScore = score; }
   }
   if (best >= 0) return best;
@@ -387,242 +403,203 @@ function setHeaderRow(sn, idx){
   });
   sh.rows = sh.aoa.slice(sh.headerIdx + 1);
 }
-
-/* ============================ column mapping ============================ */
-/* [field, label, required-group] - required-group: fields sharing a group need at least one filled */
-const FIELDS = {
-  report: [["report","Report","r"], ["type","Source type",""], ["server","Server",""], ["database","Database","o"], ["cube","Cube","o"]],
-  dep: [["type","Type",""], ["server","Server",""], ["database","Database","o"], ["cube","Cube","o"],
-        ["source_type","Source type",""], ["source_server","Source server",""], ["source_database","Source database","s"], ["source_cube","Source cube","s"]]
-};
-const ALIASES = {
-  report:["report","report name","reportname","report_name","report title","report path"],
-  type:["source type","type","object type","data source type","datasource type","connection type","server type","cube type"],
-  server:["server","cube server","server name","servername","ssas server","instance","data source","datasource"],
-  database:["database","cube database","database name","db","catalog","ssas database","initial catalog"],
-  cube:["cube","cube name","cubename","cube_name","model","perspective"],
-  source_type:["source type","src type","upstream type","referenced type","parent type"],
-  source_server:["source server","src server","source server name","referenced server","parent server","upstream server"],
-  source_database:["source database","source db","src database","referenced database","parent database","source catalog","upstream database"],
-  source_cube:["source cube","source cube name","src cube","referenced cube","parent cube","source model","upstream cube"]
-};
-function findCol(headers, field, exclude=[]){
-  const hs = headers.map(norm);
-  for (const a of ALIASES[field]){ if (exclude.includes(a)) continue; const i = hs.indexOf(a); if (i >= 0) return headers[i]; }
-  return "";
-}
-function guessCols(kind, sheetName){
-  const hs = S.sheets[sheetName].headers, cols = {};
-  const hasSourceCols = !!(findCol(hs, "source_cube") || findCol(hs, "source_database"));
-  for (const [f] of FIELDS[kind]){
-    // In a sheet that also has Source… columns, "Source Type" describes the upstream side,
-    // so the row's own type must come from a plain "Type" column.
-    const exclude = (f === "type" && hasSourceCols) ? ["source type"] : [];
-    cols[f] = findCol(hs, f, exclude);
-  }
+function guessCols(sn){
+  const cols = {};
+  for (const [f] of FIELDS) cols[f] = findCol(S.sheets[sn].headers, f);
   return cols;
 }
+const usableMapping = (cols) => !!(cols.cube || (cols.report && cols.database));
 function detectMapping(){
-  const names = Object.keys(S.sheets);
-  const has = (sn, f) => !!findCol(S.sheets[sn].headers, f);
-  const hasObj = (sn) => has(sn,"cube") || has(sn,"database");
-  const hasSrc = (sn) => has(sn,"source_cube") || has(sn,"source_database");
-  const repSheet = names.find(sn => has(sn,"report") && hasObj(sn) && !hasSrc(sn))
-                || names.find(sn => has(sn,"report") && hasObj(sn)) || names[0];
-  const depSheet = names.find(sn => hasSrc(sn) && hasObj(sn) && !has(sn,"report"))
-                || names.find(sn => hasSrc(sn) && hasObj(sn)) || repSheet;
-  const m = {report:{use:true, sheet:repSheet, fill:false, cols:guessCols("report", repSheet)},
-             dep:{use:true, sheet:depSheet, fill:false, cols:guessCols("dep", depSheet)}};
-  m.report.use = !!(m.report.cols.report && (m.report.cols.cube || m.report.cols.database));
-  m.dep.use = !!((m.dep.cols.cube || m.dep.cols.database) && (m.dep.cols.source_cube || m.dep.cols.source_database));
-  if (!m.report.use && !m.dep.use) m.report.use = true;
+  const m = {sheets:{}, cubeTypes:null};
+  for (const sn of Object.keys(S.sheets)){
+    const cols = guessCols(sn);
+    m.sheets[sn] = {use: usableMapping(cols), headerRow: S.sheets[sn].headerIdx, cols, fillReport:false, fillCube:false};
+  }
+  if (!Object.values(m.sheets).some(s => s.use)) m.sheets[Object.keys(S.sheets)[0]].use = true;
   return m;
 }
-
 function showMapping(m){
   S.mapping = JSON.parse(JSON.stringify(m));
-  for (const kind of ["report","dep"]){
-    const mk = S.mapping[kind];
-    if (!S.sheets[mk.sheet]){ mk.sheet = Object.keys(S.sheets)[0]; mk.cols = guessCols(kind, mk.sheet); }
-    if (mk.headerRow != null && mk.headerRow !== S.sheets[mk.sheet].headerIdx) setHeaderRow(mk.sheet, mk.headerRow);
+  for (const sn of Object.keys(S.sheets)){
+    if (!S.mapping.sheets[sn]) S.mapping.sheets[sn] = {use:false, headerRow:S.sheets[sn].headerIdx, cols:guessCols(sn), fillReport:false, fillCube:false};
+    const mk = S.mapping.sheets[sn];
+    if (mk.headerRow != null && mk.headerRow !== S.sheets[sn].headerIdx) setHeaderRow(sn, mk.headerRow);
   }
-  show("mapping");
-  $("mapErr").textContent = "";
-  for (const kind of ["report","dep"]) renderMapCard(kind);
+  for (const sn of Object.keys(S.mapping.sheets)) if (!S.sheets[sn]) delete S.mapping.sheets[sn];
+  show("mapping"); $("mapErr").textContent = "";
+  $("sheetCards").innerHTML = Object.keys(S.sheets).map((sn, i) => `<div class="card" id="card${i}" data-sheet="${esc(sn)}"></div>`).join("");
+  Object.keys(S.sheets).forEach(renderSheetCard);
+  renderCubeTypes();
 }
+function cardEl(sn){ return [...document.querySelectorAll("#sheetCards .card")].find(el => el.dataset.sheet === sn); }
 
-function renderMapCard(kind){
-  const m = S.mapping[kind];
-  const sheet = S.sheets[m.sheet];
+function renderSheetCard(sn){
+  const m = S.mapping.sheets[sn], sheet = S.sheets[sn], el = cardEl(sn);
   m.headerRow = sheet.headerIdx;
-  const grid = $(kind === "report" ? "gridReport" : "gridDep");
-  $(kind === "report" ? "useReport" : "useDep").checked = m.use;
-  let html = `<label>Sheet</label><select data-kind="${kind}" data-f="__sheet">` +
-    Object.keys(S.sheets).map(sn => `<option ${sn===m.sheet?"selected":""}>${esc(sn)}</option>`).join("") + `</select>` +
-    `<label>Header row</label><input type="number" min="1" max="${sheet.aoa.length}" value="${sheet.headerIdx + 1}" data-kind="${kind}" data-f="__header" style="width:90px">`;
-  for (const [f, label, grp] of FIELDS[kind]){
-    if (kind === "dep" && f === "type") html += `<div class="sub">The cube (reads from…)</div>`;
-    if (kind === "dep" && f === "source_type") html += `<div class="sub">Its source</div>`;
-    if (kind === "report" && f === "type") html += `<div class="sub">The source the report uses</div>`;
-    if (m.cols[f] && !sheet.headers.includes(m.cols[f])) m.cols[f] = "";
-    const req = grp === "r" ? " <b>*</b>" : grp ? " <b>†</b>" : "";
-    html += `<label>${esc(label)}${req}</label><select data-kind="${kind}" data-f="${f}">` +
-      `<option value="">${grp === "r" ? "— choose —" : "(not in sheet)"}</option>` +
+  for (const [f] of FIELDS) if (m.cols[f] && !sheet.headers.includes(m.cols[f])) m.cols[f] = "";
+  let html = `<h3><input type="checkbox" data-f="__use" ${m.use?"checked":""}> Sheet “${esc(sn)}”</h3>
+    <div class="grid"><label>Header row</label><input type="number" min="1" max="${sheet.aoa.length}" value="${sheet.headerIdx + 1}" data-f="__header" style="width:90px">`;
+  for (const [f, label] of FIELDS){
+    html += `<label>${esc(label)}</label><select data-f="${f}"><option value="">(not in sheet)</option>` +
       sheet.headers.map(h => `<option ${h===m.cols[f]?"selected":""}>${esc(h)}</option>`).join("") + `</select>`;
   }
-  grid.innerHTML = html +
-    `<div class="small muted" style="grid-column:1/-1">* required &nbsp; † fill in Database or Cube (or both)</div>` +
-    `<label class="check" style="grid-column:1/-1"><input type="checkbox" data-kind="${kind}" data-f="__fill" ${m.fill?"checked":""}>
-      <span>Fill empty cells from the row above. Use this when the export only shows ${kind === "report" ? "the report name" : "the cube"} on the first row of each group.</span></label>`;
-  grid.querySelectorAll("select,input").forEach(el => el.onchange = () => {
-    const f = el.dataset.f;
-    if (f === "__sheet"){ m.sheet = el.value; m.cols = guessCols(kind, m.sheet); }
-    else if (f === "__header"){ setHeaderRow(m.sheet, (+el.value || 1) - 1); m.cols = guessCols(kind, m.sheet);
-      for (const other of ["report","dep"]) if (other !== kind && S.mapping[other].sheet === m.sheet) renderMapCard(other); }
-    else if (f === "__fill") m.fill = el.checked;
-    else m.cols[f] = el.value;
-    renderMapCard(kind);
-  });
-  // live check of what will be read
-  const st = cardStats(kind);
-  $(kind === "report" ? "statsReport" : "statsDep").innerHTML = st;
-  // preview
+  html += `<div class="small muted" style="grid-column:1/-1">Map at least Cube, or Report and Database.</div>
+    <label class="check" style="grid-column:1/-1"><input type="checkbox" data-f="__fillReport" ${m.fillReport?"checked":""}>
+      <span>Fill an empty Report from the row above. Only for sheets where every row belongs to a report and the export shows the name once per group.</span></label>
+    <label class="check" style="grid-column:1/-1"><input type="checkbox" data-f="__fillCube" ${m.fillCube?"checked":""}>
+      <span>Fill an empty Cube from the row above (same idea, for cubes listed once per group).</span></label></div>
+    <div class="rowstats">${sheetStats(sn)}</div>`;
   const mapped = new Set(Object.values(m.cols).filter(Boolean));
-  const rows = sheet.rows.slice(0, 8);
-  $(kind === "report" ? "prevReport" : "prevDep").innerHTML =
-    `<table><tr><th>#</th>${sheet.headers.map(h => `<th class="${mapped.has(h)?"mapped":""}">${esc(h)}</th>`).join("")}</tr>` +
-    rows.map((r, i) => `<tr><td class="rn">${sheet.headerIdx + i + 2}</td>${sheet.headers.map((h,j) => `<td class="${mapped.has(h)?"mapped":""}">${esc((r||[])[j] ?? "")}</td>`).join("")}</tr>`).join("") +
-    `</table>`;
-  $(kind === "report" ? "cardReport" : "cardDep").style.opacity = m.use ? 1 : .55;
+  html += `<div class="preview"><table><tr><th>#</th>${sheet.headers.map(h => `<th class="${mapped.has(h)?"mapped":""}">${esc(h)}</th>`).join("")}</tr>` +
+    sheet.rows.slice(0, 8).map((r, i) => `<tr><td class="rn">${sheet.headerIdx + i + 2}</td>${sheet.headers.map((h,j) => `<td class="${mapped.has(h)?"mapped":""}">${esc((r||[])[j] ?? "")}</td>`).join("")}</tr>`).join("") +
+    `</table></div>`;
+  el.innerHTML = html;
+  el.classList.toggle("off", !m.use);
+  el.querySelectorAll("select,input").forEach(inp => inp.onchange = () => {
+    const f = inp.dataset.f;
+    if (f === "__use") m.use = inp.checked;
+    else if (f === "__header"){ setHeaderRow(sn, (+inp.value || 1) - 1); m.cols = guessCols(sn); }
+    else if (f === "__fillReport") m.fillReport = inp.checked;
+    else if (f === "__fillCube") m.fillCube = inp.checked;
+    else m.cols[f] = inp.value;
+    renderSheetCard(sn); renderCubeTypes();
+  });
 }
 
-/* rows of a card as arrays in FIELDS order, with optional fill-down */
-function extractRows(kind){
-  const m = S.mapping[kind], sheet = S.sheets[m.sheet];
-  const idx = FIELDS[kind].map(([f]) => m.cols[f] ? sheet.headers.indexOf(m.cols[f]) : -1);
-  const out = [];
-  // fill-down groups: the report column / the cube side; a group is copied only when it is entirely empty
-  const groups = kind === "report" ? [[0]] : [[0,1,2,3]];
-  // single-sheet layout: rows that carry a source are cube links, never give them a report from the row above
-  const dm = S.mapping.dep, srcIdx = (kind === "report" && dm.use && dm.sheet === m.sheet)
-    ? ["source_database","source_cube"].map(f => dm.cols[f] ? sheet.headers.indexOf(dm.cols[f]) : -1).filter(i => i >= 0) : [];
-  let prev = null;
+/* rows of one sheet as [report, cube, source_type, server, database], with optional fill-down */
+function sheetRows(sn){
+  const m = S.mapping.sheets[sn], sheet = S.sheets[sn];
+  const idx = FIELDS.map(([f]) => m.cols[f] ? sheet.headers.indexOf(m.cols[f]) : -1);
+  const out = []; let prev = null;
   for (const r of sheet.rows){
-    const row = idx.map(i => i >= 0 ? (r || [])[i] ?? null : null);
+    const row = idx.map(i => i >= 0 ? ((r || [])[i] ?? null) : null);
     if (row.every(v => clean(v) === "")) continue;
-    const isLinkRow = srcIdx.some(i => clean((r || [])[i]) !== "");
-    if (m.fill && prev && !isLinkRow) for (const g of groups){
-      if (g.every(i => clean(row[i]) === "")) for (const i of g) row[i] = prev[i];
+    if (prev){
+      if (m.fillReport && clean(row[0]) === "") row[0] = prev[0];
+      if (m.fillCube && clean(row[1]) === "") row[1] = prev[1];
     }
     out.push(row); prev = row;
   }
   return out;
 }
-function cardStats(kind){
-  const m = S.mapping[kind];
-  if (!m.use) return `<span class="muted">Not used.</span>`;
-  const rows = extractRows(kind);
-  let usable = 0, blankKey = 0, blankObj = 0; const distinct = new Set(), objs = new Set();
-  for (const r of rows){
-    if (kind === "report"){
-      const [rep, t, s, d, c] = r;
-      if (clean(rep) === ""){ blankKey++; continue; }
-      if (clean(d) === "" && clean(c) === ""){ blankObj++; continue; }
-      usable++; const o = [t,s,d,c].map(kp).join(SEP); objs.add(o); distinct.add(kp(rep) + SEP + o);
-    } else {
-      const [t,s,d,c,st,ss,sd,sc] = r;
-      if (clean(d) === "" && clean(c) === ""){ if (clean(sd) !== "" || clean(sc) !== "") blankKey++; continue; }
-      if (clean(sd) === "" && clean(sc) === ""){ blankObj++; continue; }
-      usable++; const a = [t,s,d,c].map(kp).join(SEP), b = [st,ss,sd,sc].map(kp).join(SEP);
-      objs.add(a); objs.add(b); distinct.add(a + ">" + b);
-    }
-  }
-  let html = `<b>${rows.length}</b> rows read · <b>${usable}</b> usable · <b>${distinct.size}</b> distinct links · <b>${objs.size}</b> distinct sources`;
-  if (usable - distinct.size > 0) html += `<br><span class="muted">${usable - distinct.size} repeated rows will be counted once.</span>`;
-  if (kind === "report" && blankKey) html += `<br><span class="warn">${blankKey} rows have no Report.${m.fill ? "" : " If the report name only appears on the first row of each group, tick “Fill empty cells”."}</span>`;
-  if (kind === "report" && blankObj) html += `<br><span class="warn">${blankObj} rows have a Report but neither Database nor Cube, so they're skipped.</span>`;
-  if (kind === "dep" && blankKey) html += `<br><span class="warn">${blankKey} rows have a source but no cube.${m.fill ? "" : " If the cube only appears on the first row of each group, tick “Fill empty cells”."}</span>`;
-  if (kind === "dep" && blankObj && S.mapping.dep.sheet !== S.mapping.report.sheet) html += `<br><span class="muted">${blankObj} rows have no source (no link).</span>`;
-  const sh = S.sheets[m.sheet];
-  if (sh.merges) html += `<br><span class="muted">${sh.merges} merged cell ranges were un-merged (value copied to every cell).</span>`;
+const rowUsable = ([r, c, t, s, d]) => clean(c) !== "" || (clean(r) !== "" && clean(d) !== "");
+function sheetStats(sn){
+  const m = S.mapping.sheets[sn];
+  if (!m.use) return `<span class="muted">Not included.</span>`;
+  if (!usableMapping(m.cols)) return `<span class="warn">Map at least Cube, or Report and Database.</span>`;
+  const rows = sheetRows(sn);
+  const usable = rows.filter(rowUsable);
+  const distinct = new Set(usable.map(r => r.map(kp).join(SEP)));
+  const withReport = usable.filter(r => clean(r[0]) !== "").length;
+  let html = `<b>${rows.length}</b> rows read · <b>${usable.length}</b> usable · <b>${distinct.size}</b> distinct<br>` +
+    `<span class="muted">${withReport} with a report, ${usable.length - withReport} technical (no report).</span>`;
+  if (usable.length - distinct.size > 0) html += `<br><span class="muted">${usable.length - distinct.size} repeated rows will be counted once.</span>`;
+  if (rows.length - usable.length > 0) html += `<br><span class="warn">${rows.length - usable.length} rows have no Cube (and no Report + Database), so they're skipped.</span>`;
+  if (S.sheets[sn].merges) html += `<br><span class="muted">${S.sheets[sn].merges} merged cell ranges were un-merged (value copied to every cell).</span>`;
   return html;
 }
+function allRows(){
+  const out = [];
+  for (const [sn, m] of Object.entries(S.mapping.sheets)) if (m.use && usableMapping(m.cols)) out.push(...sheetRows(sn));
+  return out;
+}
+/* which Source Types are cubes: list every type in the included rows */
+function renderCubeTypes(){
+  const counts = new Map(), display = new Map();
+  for (const [, , t, , d] of allRows()) if (clean(t) && clean(d)){
+    counts.set(kp(t), (counts.get(kp(t)) || 0) + 1); if (!display.has(kp(t))) display.set(kp(t), clean(t));
+  }
+  const chosen = S.mapping.cubeTypes ? new Set(S.mapping.cubeTypes) : new Set([...counts.keys()].filter(looksLikeCube));
+  if (!S.mapping.cubeTypes) S.mapping._defaultCubeTypes = [...chosen];
+  const types = [...counts.keys()].sort((a,b) => counts.get(b) - counts.get(a));
+  $("cubeTypes").innerHTML = `<h3>Which Source Types are cubes?</h3>
+    <div class="muted small">For these types the Database value is the name of a cube, so it's matched to that cube by name. Everything else is a separate source (Source Type + Server + Database).</div>
+    <div class="opts">${types.length ? types.map(t => `<label><input type="checkbox" data-t="${esc(t)}" ${chosen.has(t)?"checked":""}> ${esc(display.get(t))} <span class="muted">${counts.get(t)}</span></label>`).join("")
+      : `<span class="muted">No Source Type column mapped, or it's empty: a Database that matches a cube name is treated as that cube.</span>`}</div>`;
+  $("cubeTypes").querySelectorAll("input").forEach(cb => cb.onchange = () => {
+    const cur = S.mapping.cubeTypes ? new Set(S.mapping.cubeTypes) : new Set(S.mapping._defaultCubeTypes);
+    cb.checked ? cur.add(cb.dataset.t) : cur.delete(cb.dataset.t);
+    S.mapping.cubeTypes = [...cur];
+  });
+}
+const currentCubeTypes = () => new Set(S.mapping.cubeTypes || S.mapping._defaultCubeTypes || []);
 
 /* ============================ model ============================ */
-/* A "cube" in the code is any source: identity = Type + Server + Database + Cube. */
-function buildModel(reportRows, depRows){
-  const M = {
-    cubes:new Map(), reports:new Map(), types:new Map(),
-    readsFrom:new Map(), readBy:new Map(), reportsOf:new Map(), cubesOf:new Map(),
-    notes:{rowsReport:0, rowsDep:0, usableReport:0, usableDep:0, skippedReport:0, skippedDep:0, selfRefs:0, typesFilled:0}
-  };
-  const valid = (d, c) => clean(d) !== "" || clean(c) !== "";
-  const sdc = (s, d, c) => [s, d, c].map(kp).join(SEP);
+/* Node keys: "cube␟␟␟name" for cubes, "source␟type␟server␟database" for other sources (all lower-case). */
+const cubeKey = (name) => ["cube", "", "", kp(name)].join(SEP);
+
+function buildModel(rows, cubeTypes){
+  const M = {nodes:new Map(), reports:new Map(), types:new Map(),
+    readsFrom:new Map(), readBy:new Map(), reportsOf:new Map(), nodesOf:new Map(),
+    notes:{rows:rows.length, usable:0, skipped:0, selfRefs:0, blankTypeCubes:0, distinctRows:0}};
+  const isCubeType = (t) => cubeTypes.has(kp(t));
+  const cubeNames = new Set(rows.filter(r => clean(r[1])).map(r => kp(r[1])));
+  // label for cubes: the most common cube-like Source Type in the data
+  const cnt = new Map(), disp = new Map();
+  for (const [, , t, , d] of rows) if (clean(d) && isCubeType(t)){ cnt.set(kp(t), (cnt.get(kp(t))||0) + 1); if (!disp.has(kp(t))) disp.set(kp(t), clean(t)); }
+  const best = [...cnt.keys()].sort((a,b) => (cnt.get(b) - cnt.get(a)) || (a < b ? -1 : a > b ? 1 : 0))[0];
+  M.cubeLabel = best ? disp.get(best) : "Analysis Services";
   const typeDisplay = new Map();
-  const noteType = (t) => { const k = kp(t); if (k && !typeDisplay.has(k)) typeDisplay.set(k, clean(t)); };
+  for (const [, , t] of rows) if (clean(t) && !typeDisplay.has(kp(t))) typeDisplay.set(kp(t), clean(t));
 
-  // pass 1: which types are used for each server/database/cube (to fill blank types)
-  const typesOf = new Map();
-  const addType = (t, s, d, c) => { if (!clean(t)) return; noteType(t); const k = sdc(s,d,c); if (!typesOf.has(k)) typesOf.set(k, new Set()); typesOf.get(k).add(kp(t)); };
-  for (const [r, t, s, d, c] of reportRows) if (clean(r) && valid(d, c)) addType(t, s, d, c);
-  for (const [t, s, d, c, st, ss, sd, sc] of depRows) if (valid(d, c) && valid(sd, sc)){ addType(t, s, d, c); addType(st, ss, sd, sc); }
-
-  const addCube = (t, s, d, c) => {
-    let tk = kp(t);
-    if (!tk){ const set = typesOf.get(sdc(s,d,c)); if (set && set.size === 1){ tk = [...set][0]; M.notes.typesFilled++; } }
-    const k = tk + SEP + sdc(s, d, c);
-    if (!M.cubes.has(k)) M.cubes.set(k, {key:k, typeKey:tk, type:typeDisplay.get(tk) || "",
-      server:clean(s), database:clean(d), cube:clean(c), name:clean(c) || clean(d)});
+  const addTo = (map, k, v) => { if (!map.has(k)) map.set(k, new Set()); map.get(k).add(v); };
+  const cubeNode = (name, server) => {
+    const k = cubeKey(name);
+    if (!M.nodes.has(k)) M.nodes.set(k, {key:k, kind:"cube", typeKey:kp(M.cubeLabel), type:M.cubeLabel, name:clean(name), server:"", servers:new Set()});
+    if (clean(server)) M.nodes.get(k).servers.add(clean(server));
     return k;
   };
-  const addTo = (map, k, v) => { if (!map.has(k)) map.set(k, new Set()); map.get(k).add(v); };
+  const sourceNode = (t, s, d) => {
+    if (isCubeType(t)) return cubeNode(d, s);
+    if (!clean(t) && cubeNames.has(kp(d))){ M.notes.blankTypeCubes++; return cubeNode(d, s); }
+    const k = ["source", kp(t), kp(s), kp(d)].join(SEP);
+    if (!M.nodes.has(k)) M.nodes.set(k, {key:k, kind:"source", typeKey:kp(t), type:typeDisplay.get(kp(t)) || "", name:clean(d), server:clean(s), servers:new Set()});
+    return k;
+  };
+  const seenRows = new Set();
+  for (const row of rows){
+    const [r, c, t, s, d] = row;
+    if (!rowUsable(row)){ M.notes.skipped++; continue; }
+    M.notes.usable++; seenRows.add(row.map(kp).join(SEP));
+    const rk = kp(r);
+    const src = clean(d) ? sourceNode(t, s, d) : null;
+    let target;
+    if (clean(c)){
+      const ck = cubeNode(c);
+      if (src){ if (src === ck) M.notes.selfRefs++; else { addTo(M.readsFrom, ck, src); addTo(M.readBy, src, ck); } }
+      target = ck;
+    } else target = src;                                   // report with no cube reads the database directly
+    if (rk){
+      if (!M.reports.has(rk)) M.reports.set(rk, {key:rk, name:clean(r)});
+      addTo(M.reportsOf, target, rk); addTo(M.nodesOf, rk, target);
+    }
+  }
+  M.notes.distinctRows = seenRows.size;
 
-  for (const [r, t, s, d, c] of reportRows){
-    M.notes.rowsReport++;
-    if (clean(r) === "") continue;                     // e.g. cube-link rows in a single-sheet layout
-    if (!valid(d, c)){ M.notes.skippedReport++; continue; }
-    M.notes.usableReport++;
-    const ck = addCube(t, s, d, c), rk = kp(r);
-    if (!M.reports.has(rk)) M.reports.set(rk, {key:rk, name:clean(r)});
-    addTo(M.reportsOf, ck, rk); addTo(M.cubesOf, rk, ck);
+  // types, colours, shapes
+  for (const n of M.nodes.values()){
+    if (!M.types.has(n.typeKey)) M.types.set(n.typeKey, {key:n.typeKey, name:n.type || "(no type)", count:0, cube:n.kind === "cube"});
+    M.types.get(n.typeKey).count++;
   }
-  for (const [t, s, d, c, st, ss, sd, sc] of depRows){
-    M.notes.rowsDep++;
-    if (!valid(sd, sc)) continue;                      // no source on this row: not a link
-    if (!valid(d, c)){ M.notes.skippedDep++; continue; }
-    M.notes.usableDep++;
-    const k = addCube(t, s, d, c), src = addCube(st, ss, sd, sc);
-    if (k === src){ M.notes.selfRefs++; continue; }
-    addTo(M.readsFrom, k, src); addTo(M.readBy, src, k);
-  }
-  // a source only seen as "self reference" may have been added without links - keep it, harmless
-
-  for (const c of M.cubes.values()){
-    if (!M.types.has(c.typeKey)) M.types.set(c.typeKey, {key:c.typeKey, name:c.type || "(no type)", count:0});
-    M.types.get(c.typeKey).count++;
-  }
-  // colours & shapes per type
   const PALETTE = ["#2f6fde","#8e44ad","#00897b","#c2185b","#6d4c41","#5c6bc0","#00838f","#7cb342","#ef6c00","#546e7a"];
   [...M.types.values()].sort((a,b) => b.count - a.count || a.name.localeCompare(b.name)).forEach((t, i) => {
     t.color = t.key === "" ? "#8a94a3" : PALETTE[i % PALETTE.length];
-    const n = t.key;
-    t.shape = /analysis|ssas|tabular|cube|olap|multidimensional/.test(n) ? "round-rectangle"
-            : /sql|database|db|oracle|postgres|mysql|synapse|warehouse|teradata|snowflake|lakehouse/.test(n) ? "barrel"
-            : n === "" ? "round-rectangle" : "round-hexagon";
+    t.shape = t.cube ? "round-rectangle"
+            : /sql|database|db|oracle|postgres|mysql|synapse|warehouse|teradata|snowflake|lakehouse/.test(t.key) ? "barrel"
+            : "round-hexagon";
   });
 
-  // circular references: strongly connected components (iterative Tarjan)
+  // circular references (iterative Tarjan)
   M.inCycle = new Set(); M.comp = new Map();
   let index = 0, compId = 0; const idx = new Map(), low = new Map(), onStack = new Set(), stack = [];
-  for (const start of M.cubes.keys()){
+  for (const start of M.nodes.keys()){
     if (idx.has(start)) continue;
     const work = [[start, 0, [...(M.readsFrom.get(start) || [])]]];
     idx.set(start, index); low.set(start, index); index++; stack.push(start); onStack.add(start);
     while (work.length){
       const top = work[work.length - 1]; const [v, i, nbrs] = top;
       if (i < nbrs.length){
-        top[1]++;
-        const w = nbrs[i];
+        top[1]++; const w = nbrs[i];
         if (!idx.has(w)){ idx.set(w, index); low.set(w, index); index++; stack.push(w); onStack.add(w); work.push([w, 0, [...(M.readsFrom.get(w) || [])]]); }
         else if (onStack.has(w)) low.set(v, Math.min(low.get(v), idx.get(w)));
       } else {
@@ -639,86 +616,111 @@ function buildModel(reportRows, depRows){
     }
   }
 
-  // per-source numbers (same definitions as the SQL view lineage.vCubeSummary)
-  M.stats = new Map();
-  for (const k of M.cubes.keys()){
+  // unfiltered numbers (same definitions as the SQL view lineage.vNodeSummary)
+  M.full = new Map();
+  for (const k of M.nodes.keys()){
     const up = walk(k, M.readsFrom, 999), down = walk(k, M.readBy, 999);
     up.delete(k); down.delete(k);
     const impacted = new Set(M.reportsOf.get(k) || []);
     for (const d of down.keys()) for (const r of (M.reportsOf.get(d) || [])) impacted.add(r);
-    const st = {
-      directUp:(M.readsFrom.get(k)||new Set()).size, totalUp:up.size,
-      directDown:(M.readBy.get(k)||new Set()).size, totalDown:down.size,
-      directReports:(M.reportsOf.get(k)||new Set()).size, impactedReports:impacted.size,
-      inCycle:M.inCycle.has(k), up, down, impacted
-    };
-    st.status = st.directReports === 0 && st.directDown === 0 ? "Unused"
-              : st.directReports === 0 ? "Feeds other sources only" : "Used by reports";
-    M.stats.set(k, st);
+    const st = {directUp:(M.readsFrom.get(k)||new Set()).size, totalUp:up.size, directDown:(M.readBy.get(k)||new Set()).size,
+      totalDown:down.size, directReports:(M.reportsOf.get(k)||new Set()).size, impactedReports:impacted.size,
+      inCycle:M.inCycle.has(k), up, down, impacted};
+    st.status = st.directReports === 0 && st.directDown === 0 ? "Unused" : st.directReports === 0 ? "Feeds other cubes only" : "Used by reports";
+    M.full.set(k, st);
   }
-  M.reportStats = new Map();
-  for (const [rk, cubes] of M.cubesOf){
-    const all = new Map(); for (const c of cubes) all.set(c, 0);
-    for (const c of cubes) for (const [u, d] of walk(c, M.readsFrom, 999)) if (!all.has(u) || all.get(u) > d) all.set(u, d);
-    M.reportStats.set(rk, {direct:cubes.size, total:all.size, all});
+  // every report's full dependency set: node -> {depth, via (path of names)}
+  M.reportDeps = new Map();
+  for (const [rk, direct] of M.nodesOf){
+    const found = new Map(); let frontier = [];
+    for (const n of direct){ found.set(n, {depth:0, via:[]}); frontier.push(n); }
+    let depth = 0;
+    while (frontier.length){
+      depth++; const next = [];
+      for (const n of frontier) for (const m of (M.readsFrom.get(n) || [])) if (!found.has(m)){
+        found.set(m, {depth, via:[...found.get(n).via, M.nodes.get(n).name]}); next.push(m);
+      }
+      frontier = next;
+    }
+    M.reportDeps.set(rk, found);
   }
-  const byName = new Map();
-  for (const c of M.cubes.values()){ const n = c.name.toLowerCase(); if (!byName.has(n)) byName.set(n, []); byName.get(n).push(c); }
-  M.notes.sameName = [...byName.values()].filter(a => a.length > 1).map(a => a[0].name);
-  M.notes.cycleGroups = new Map();
-  for (const k of M.inCycle){ const g = M.comp.get(k); if (!M.notes.cycleGroups.has(g)) M.notes.cycleGroups.set(g, []); M.notes.cycleGroups.get(g).push(k); }
+  M.notes.sameName = (() => { const by = new Map(); for (const n of M.nodes.values()){ const k = n.name.toLowerCase(); by.set(k, (by.get(k)||[]).concat(n)); }
+    return [...by.values()].filter(a => a.length > 1).map(a => a[0].name); })();
+  M.notes.cubeOnManyServers = [...M.nodes.values()].filter(n => n.servers.size > 1).map(n => `${n.name} (${[...n.servers].join(", ")})`);
   M.notes.reportLinks = [...M.reportsOf.values()].reduce((a,s)=>a+s.size,0);
   M.notes.depLinks = [...M.readsFrom.values()].reduce((a,s)=>a+s.size,0);
   return M;
 }
 
-/* breadth-first walk: Map(node -> shortest distance). Start included only if it sits on a cycle.
-   `keep` (optional) limits the walk to sources whose type is visible. */
-function walk(start, adj, maxDepth, keep){
+/* breadth-first walk over the FULL graph: Map(node -> shortest distance). Start only included if on a cycle. */
+function walk(start, adj, maxDepth){
   const seen = new Map(); let frontier = [start], depth = 0;
   while (frontier.length && depth < maxDepth){
     depth++; const next = [];
-    for (const n of frontier) for (const m of (adj.get(n) || [])){
-      if (seen.has(m) || (keep && !keep(m))) continue;
-      seen.set(m, depth); next.push(m);
-    }
+    for (const n of frontier) for (const m of (adj.get(n) || [])) if (!seen.has(m)){ seen.set(m, depth); next.push(m); }
     frontier = next;
   }
   return seen;
 }
-const typeVisible = (k) => !S.hiddenTypes.has(S.model.cubes.get(k).typeKey);
+/* nearest nodes of shown types: walk THROUGH hidden types, stop at the first shown node on each path */
+function nearest(start, adj, keep){
+  const found = new Map(), seen = new Set([start]); let frontier = [start], depth = 0;
+  while (frontier.length){
+    depth++; const next = [];
+    for (const n of frontier) for (const m of (adj.get(n) || [])){
+      if (seen.has(m)) continue; seen.add(m);
+      if (keep(m)){ if (m !== start) found.set(m, depth); } else next.push(m);
+    }
+    frontier = next;
+  }
+  return found;
+}
+const shown = (k) => !S.shownTypes || S.shownTypes.has(S.model.nodes.get(k).typeKey);
+const filterOn = () => !!S.shownTypes && S.shownTypes.size < S.model.types.size;
+
+/* numbers for a node under the current type filter (cached per filter) */
+function statsFor(k){
+  const M = S.model, f = M.full.get(k);
+  if (!filterOn()) return {...f, nearUp:new Map([...(M.readsFrom.get(k)||[])].map(x => [x,1])), nearDown:new Map([...(M.readBy.get(k)||[])].map(x => [x,1])),
+                           upShown:f.up, downShown:f.down};
+  const ck = [...S.shownTypes].sort().join("|") + SEP + k;
+  if (S.cache.has(ck)) return S.cache.get(ck);
+  const nearUp = nearest(k, M.readsFrom, shown), nearDown = nearest(k, M.readBy, shown);
+  const upShown = new Map([...f.up].filter(([x]) => shown(x))), downShown = new Map([...f.down].filter(([x]) => shown(x)));
+  const st = {...f, directUp:nearUp.size, totalUp:upShown.size, directDown:nearDown.size, totalDown:downShown.size, nearUp, nearDown, upShown, downShown};
+  S.cache.set(ck, st);
+  return st;
+}
+function reportStatsFor(rk){
+  const deps = S.model.reportDeps.get(rk) || new Map();
+  const list = [...deps].filter(([n]) => shown(n));
+  return {direct:list.filter(([,v]) => v.depth === 0).length, total:list.length, list, all:deps};
+}
 
 /* ============================ build button ============================ */
 $("btnBuild").onclick = () => {
-  const m = S.mapping;
-  m.report.use = $("useReport").checked; m.dep.use = $("useDep").checked;
+  const included = Object.entries(S.mapping.sheets).filter(([, m]) => m.use);
   const errs = [];
-  if (!m.report.use && !m.dep.use) errs.push("Tick at least one of the two link types.");
-  if (m.report.use && (!m.report.cols.report || !(m.report.cols.cube || m.report.cols.database)))
-    errs.push("Report links need the Report column and a Database or Cube column.");
-  if (m.dep.use && (!(m.dep.cols.cube || m.dep.cols.database) || !(m.dep.cols.source_cube || m.dep.cols.source_database)))
-    errs.push("Cube links need a Database or Cube column for both the cube and its source.");
+  if (!included.length) errs.push("Tick at least one sheet.");
+  for (const [sn, m] of included) if (!usableMapping(m.cols)) errs.push(`Sheet “${sn}”: map at least Cube, or Report and Database.`);
   $("mapErr").textContent = errs.join(" ");
   if (errs.length) return;
-  store.set(S.mappingKey, m);
-  const model = buildModel(m.report.use ? extractRows("report") : [], m.dep.use ? extractRows("dep") : []);
-  if (!model.cubes.size){ $("mapErr").textContent = "No sources found with this mapping. Check the columns and the header row."; return; }
-  S.model = model; S.selected = null; S.extra = new Set(); S.hiddenTypes = new Set();
+  const saveable = JSON.parse(JSON.stringify(S.mapping)); delete saveable._defaultCubeTypes;
+  store.set(S.mappingKey, saveable);
+  const model = buildModel(allRows(), currentCubeTypes());
+  if (!model.nodes.size){ $("mapErr").textContent = "Nothing found with this mapping. Check the columns and the header row."; return; }
+  S.model = model; S.selected = null; S.extra = new Set(); S.shownTypes = null; S.cache = new Map();
   $("viewSwitch").classList.remove("hidden"); $("btnMapping").classList.remove("hidden");
   setView("explorer");
   renderTypeChips(); renderLegend();
-  // small models: start with everything on screen; big ones: start on the source with most impact
-  if (model.cubes.size + model.reports.size <= 150) setFocus("all", null);
+  if (model.nodes.size + model.reports.size <= 150) setFocus("all", null);
   else {
-    const first = [...model.stats].sort((a,b) => (b[1].totalDown + b[1].impactedReports) - (a[1].totalDown + a[1].impactedReports))[0];
+    const first = [...model.full].sort((a,b) => (b[1].totalDown + b[1].impactedReports) - (a[1].totalDown + a[1].impactedReports))[0];
     setFocus("cube", first[0]);
   }
-  toast(`Loaded ${plural(model.cubes.size, "source")} and ${plural(model.reports.size, "report")} ` +
-        `(${model.notes.reportLinks} report links, ${model.notes.depLinks} source links) from ` +
-        `${model.notes.rowsReport + (m.dep.use && m.dep.sheet === m.report.sheet ? 0 : model.notes.rowsDep)} rows`, 6000);
+  toast(`Loaded ${plural(model.nodes.size, "source")} (cubes and databases) and ${plural(model.reports.size, "report")} ` +
+        `from ${model.notes.rows} rows (${model.notes.distinctRows} distinct).`);
 };
-$("useReport").onchange = () => { S.mapping.report.use = $("useReport").checked; renderMapCard("report"); };
-$("useDep").onchange = () => { S.mapping.dep.use = $("useDep").checked; renderMapCard("dep"); };
 $("btnCancelMap").onclick = () => S.model ? setView(S.view === "overview" ? "overview" : "explorer") : show("landing");
 $("btnMapping").onclick = () => showMapping(S.mapping);
 
@@ -735,65 +737,78 @@ document.querySelectorAll("#viewSwitch button").forEach(b => b.onclick = () => s
 /* ============================ type filter & legend ============================ */
 function renderTypeChips(){
   const M = S.model, types = [...M.types.values()].sort((a,b) => b.count - a.count || a.name.localeCompare(b.name));
-  $("typeChips").innerHTML = types.map(t =>
-    `<label title="Show or hide this type everywhere"><input type="checkbox" data-type="${esc(t.key)}" ${S.hiddenTypes.has(t.key)?"":"checked"}>
+  for (const box of ["typeChips", "ovTypeChips"]){
+  $(box).innerHTML = types.map(t =>
+    `<label><input type="checkbox" data-type="${esc(t.key)}" ${!S.shownTypes || S.shownTypes.has(t.key) ? "checked" : ""}>
       <i class="sw" style="border-color:${t.color};${t.shape==="barrel"?"border-radius:50%/30%":""}"></i>${esc(t.name)} <span class="muted">${t.count}</span></label>`).join("");
-  $("typeChips").querySelectorAll("input").forEach(cb => cb.onchange = () => {
-    cb.checked ? S.hiddenTypes.delete(cb.dataset.type) : S.hiddenTypes.add(cb.dataset.type);
-    if (S.focus && S.focus.type === "cube" && !typeVisible(S.focus.key)) S.focus = {type:"all", key:null};
-    renderList(); if (S.focus) renderGraph(true); renderDetails();
-    if (S.view === "overview") renderOverview();
+  $(box).querySelectorAll("input").forEach(cb => cb.onchange = () => {
+    const cur = S.shownTypes ? new Set(S.shownTypes) : new Set(M.types.keys());
+    cb.checked ? cur.add(cb.dataset.type) : cur.delete(cb.dataset.type);
+    applyTypes(cur);
   });
+  }
 }
+function applyTypes(set){
+  S.shownTypes = set.size === S.model.types.size ? null : set;
+  S.extra = new Set();
+  renderTypeChips(); renderList();
+  if (S.focus) renderGraph(true);
+  renderDetails();
+  if (S.view === "overview") renderOverview();
+}
+$("btnAllTypes").onclick = $("btnAllTypes2").onclick = () => applyTypes(new Set(S.model.types.keys()));
 function renderLegend(){
   const types = [...S.model.types.values()].sort((a,b) => b.count - a.count);
   $("legend").innerHTML = types.map(t => `<span><i class="sw" style="border-color:${t.color};background:${t.color}22;${t.shape==="barrel"?"border-radius:50%/30%":""}"></i>${esc(t.name)}</span>`).join("") +
     `<span><i class="sw r"></i>Report</span><span><i class="sw c"></i>Circular reference</span><span><i class="sw u"></i>Unused</span>` +
-    `<span class="flow">Arrows follow the data: source → cube → report</span>`;
+    `<span class="flow">Arrows follow the data: database → cube → report. Dashed = through hidden types</span>`;
+}
+function filterNote(){
+  if (!filterOn()) return "";
+  const names = [...S.shownTypes].map(k => S.model.types.get(k).name);
+  return `<div class="filterline">Counting only <b>${esc(names.join(", ") || "nothing")}</b>. Lineage is still followed through the hidden types.</div>`;
 }
 
 /* ============================ list ============================ */
-const cubeSub = (c) => [c.type, c.server, c.cube ? c.database : ""].filter(Boolean).join(" · ") || "—";
+const nodeSub = (n) => [n.type || "(no type)", n.kind === "cube" ? [...n.servers].join(", ") : n.server].filter(Boolean).join(" · ");
 const LIST_LIMIT = 400;
-
 function renderList(){
   const M = S.model, q = norm($("search").value), filt = $("listFilter").value, sort = $("listSort").value;
-  const visCubes = [...M.cubes.values()].filter(c => typeVisible(c.key));
-  $("tabCube").textContent = `Sources (${visCubes.length})`;
+  const vis = [...M.nodes.values()].filter(n => shown(n.key));
+  $("tabCube").textContent = `Sources (${vis.length})`;
   $("tabReport").textContent = `Reports (${M.reports.size})`;
   $("listFilter").disabled = S.tab !== "cube";
   let html = "", total = 0;
   if (S.tab === "cube"){
-    let items = visCubes.filter(c => !q || norm(c.name + " " + c.server + " " + c.database + " " + c.type).includes(q));
-    items = items.filter(c => {
-      const st = M.stats.get(c.key);
-      return filt === "all" || (filt === "used" && st.status === "Used by reports") || (filt === "feeds" && st.status === "Feeds other sources only")
+    let items = vis.filter(n => !q || norm(n.name + " " + nodeSub(n)).includes(q)).filter(n => {
+      const st = M.full.get(n.key);
+      return filt === "all" || (filt === "used" && st.status === "Used by reports") || (filt === "feeds" && st.status === "Feeds other cubes only")
           || (filt === "unused" && st.status === "Unused") || (filt === "cycle" && st.inCycle);
     });
     items.sort(sort === "impact"
-      ? (a,b) => (M.stats.get(b.key).impactedReports - M.stats.get(a.key).impactedReports) || (M.stats.get(b.key).totalDown - M.stats.get(a.key).totalDown) || a.name.localeCompare(b.name)
-      : (a,b) => a.name.localeCompare(b.name) || cubeSub(a).localeCompare(cubeSub(b)));
+      ? (a,b) => (M.full.get(b.key).impactedReports - M.full.get(a.key).impactedReports) || (M.full.get(b.key).totalDown - M.full.get(a.key).totalDown) || a.name.localeCompare(b.name)
+      : (a,b) => a.name.localeCompare(b.name) || nodeSub(a).localeCompare(nodeSub(b)));
     total = items.length;
-    for (const c of items.slice(0, LIST_LIMIT)){
-      const st = M.stats.get(c.key), t = M.types.get(c.typeKey);
-      const on = S.focus && S.focus.type === "cube" && S.focus.key === c.key;
-      html += `<div class="item ${on?"on":""}" data-type="cube" data-key="${esc(c.key)}"><i class="dot" style="border-color:${t.color};background:${t.color}22"></i><div>
-        <div class="name">${esc(c.name)}${st.inCycle ? '<span class="badge warn">cycle</span>' : ""}${st.status === "Unused" ? '<span class="badge">unused</span>' : ""}</div>
-        <div class="sub">${esc(cubeSub(c))}</div>
+    for (const n of items.slice(0, LIST_LIMIT)){
+      const st = statsFor(n.key), t = M.types.get(n.typeKey);
+      const on = S.focus && S.focus.type === "cube" && S.focus.key === n.key;
+      html += `<div class="item ${on?"on":""}" data-type="cube" data-key="${esc(n.key)}"><i class="dot" style="border-color:${t.color};background:${t.color}22"></i><div>
+        <div class="name">${esc(n.name)}${st.inCycle ? '<span class="badge warn">cycle</span>' : ""}${st.status === "Unused" ? '<span class="badge">unused</span>' : ""}</div>
+        <div class="sub">${esc(nodeSub(n))}</div>
         <div class="counts">reads ${st.directUp} · read by ${st.directDown} · ${plural(st.directReports, "report")}</div></div></div>`;
     }
-    if (!items.length) html = `<div class="item muted">No sources match.</div>`;
+    if (!items.length) html = `<div class="item muted">Nothing matches.</div>`;
   } else {
     let items = [...M.reports.values()].filter(r => !q || norm(r.name).includes(q));
-    items.sort(sort === "impact" ? (a,b) => M.reportStats.get(b.key).total - M.reportStats.get(a.key).total || a.name.localeCompare(b.name)
+    items.sort(sort === "impact" ? (a,b) => reportStatsFor(b.key).total - reportStatsFor(a.key).total || a.name.localeCompare(b.name)
                                  : (a,b) => a.name.localeCompare(b.name));
     total = items.length;
     for (const r of items.slice(0, LIST_LIMIT)){
-      const st = M.reportStats.get(r.key);
+      const st = reportStatsFor(r.key);
       const on = S.focus && S.focus.type === "report" && S.focus.key === r.key;
       html += `<div class="item ${on?"on":""}" data-type="report" data-key="${esc(r.key)}"><i class="dot r"></i><div>
         <div class="name">${esc(r.name)}</div>
-        <div class="counts">${plural(st.direct, "source")} directly · ${st.total} including upstream</div></div></div>`;
+        <div class="counts">${(S.model.nodesOf.get(r.key)||new Set()).size} used directly · depends on ${st.total}${filterOn() ? " (shown types)" : ""}</div></div></div>`;
     }
     if (!items.length) html = `<div class="item muted">No reports match.</div>`;
   }
@@ -817,56 +832,54 @@ function setFocus(type, key){
   if (S.view !== "explorer") setView("explorer");
 }
 $("btnAll").onclick = () => setFocus("all", null);
-
 const nid = (type, key) => (type === "cube" ? "c:" : "r:") + key;
 
 function visibleSet(){
-  const M = S.model, f = S.focus, depth = +$("optDepth").value;
-  const cubes = new Set(), reports = new Set();
-  const up = $("optUp").checked, down = $("optDown").checked && f.type === "cube", rmode = $("optReports").value;
+  const M = S.model, f = S.focus, depth = +$("optDepth").value, rmode = $("optReports").value;
+  const nodes = new Set(), reports = new Set();
+  const up = $("optUp").checked, down = $("optDown").checked && f.type === "cube";
+  const reportsUsing = (set) => { for (const n of set) for (const r of (M.reportsOf.get(n) || [])) reports.add(r); };
   if (f.type === "all"){
-    for (const k of M.cubes.keys()) if (typeVisible(k)) cubes.add(k);
-    if (rmode !== "none") for (const c of cubes) for (const r of (M.reportsOf.get(c) || [])) reports.add(r);
+    for (const k of M.nodes.keys()) if (shown(k)) nodes.add(k);
+    if (rmode !== "none") for (const [rk, deps] of M.reportDeps) if ([...deps.keys()].some(shown)) reports.add(rk);
   } else if (f.type === "cube"){
-    cubes.add(f.key);
-    let downstream = new Set();
-    if (up) for (const k of walk(f.key, M.readsFrom, depth, typeVisible).keys()) cubes.add(k);
-    if (down){ downstream = new Set(walk(f.key, M.readBy, depth, typeVisible).keys()); downstream.forEach(k => cubes.add(k)); }
-    const src = rmode === "direct" ? [f.key] : rmode === "impact" ? [f.key, ...downstream] : rmode === "all" ? [...cubes] : [];
-    for (const c of src) for (const r of (M.reportsOf.get(c) || [])) reports.add(r);
+    nodes.add(f.key);
+    if (up) for (const k of walk(f.key, M.readsFrom, depth).keys()) if (shown(k)) nodes.add(k);
+    let downAll = new Set();
+    if (down){ downAll = new Set(walk(f.key, M.readBy, depth).keys()); for (const k of downAll) if (shown(k)) nodes.add(k); }
+    if (rmode === "direct") reportsUsing([f.key]);
+    else if (rmode === "impact") reportsUsing([f.key, ...downAll]);
+    else if (rmode === "all") reportsUsing(nodes);
   } else {
     reports.add(f.key);
-    const direct = [...(M.cubesOf.get(f.key) || [])].filter(typeVisible);
-    direct.forEach(c => cubes.add(c));
-    if (up) for (const c of direct) for (const k of walk(c, M.readsFrom, depth, typeVisible).keys()) cubes.add(k);
-    if (rmode === "all") for (const c of cubes) for (const r of (M.reportsOf.get(c) || [])) reports.add(r);
+    const deps = M.reportDeps.get(f.key) || new Map();
+    for (const [n, v] of deps) if (shown(n) && (v.depth === 0 || (up && v.depth <= depth))) nodes.add(n);
+    if (!up){ // with "Reads from" off, still show the nearest shown nodes when direct ones are hidden
+      for (const x of (M.nodesOf.get(f.key) || [])) if (!shown(x)) for (const n of nearest(x, M.readsFrom, shown).keys()) nodes.add(n);
+    }
+    if (rmode === "all") reportsUsing(nodes);
   }
   for (const id of S.extra){
     const k = id.slice(2);
-    if (id.startsWith("c:")){ if (typeVisible(k)) cubes.add(k); } else reports.add(k);
+    if (id.startsWith("c:")){ if (shown(k)) nodes.add(k); } else reports.add(k);
   }
-  return {cubes, reports};
+  return {nodes, reports};
 }
-
-/* node size from its text */
 function nodeSize(label, extra){
   const ctx = nodeSize.ctx || (nodeSize.ctx = document.createElement("canvas").getContext("2d"));
   ctx.font = "bold 12px Segoe UI, system-ui, sans-serif";
   let lines = 0, w = 0;
-  for (const line of label.split("\n")){
-    const lw = ctx.measureText(line).width;
-    lines += Math.max(1, Math.ceil(lw / 240)); w = Math.max(w, Math.min(lw, 240));
-  }
+  for (const line of label.split("\n")){ const lw = ctx.measureText(line).width; lines += Math.max(1, Math.ceil(lw / 240)); w = Math.max(w, Math.min(lw, 240)); }
   return {w: Math.round(w + 24 + extra), h: Math.round(lines * 15 + 16)};
 }
-
 function graphElements(){
-  const M = S.model, {cubes, reports} = visibleSet(), els = [];
-  for (const k of cubes){
-    const c = M.cubes.get(k), st = M.stats.get(k), t = M.types.get(c.typeKey);
+  const M = S.model, {nodes, reports} = visibleSet(), els = [];
+  for (const k of nodes){
+    const n = M.nodes.get(k), st = M.full.get(k), t = M.types.get(n.typeKey);
     const cls = ["cube"]; if (st.inCycle) cls.push("cycle"); if (st.status === "Unused") cls.push("unused");
     if (S.focus.type === "cube" && S.focus.key === k) cls.push("focus");
-    const label = c.name + "\n" + [c.server, c.cube ? c.database : ""].filter(Boolean).join(" / ");
+    const sub = n.kind === "cube" ? (n.type || "") : [n.type, n.server].filter(Boolean).join(" · ");
+    const label = n.name + (sub ? "\n" + sub : "");
     els.push({group:"nodes", data:{id:nid("cube", k), type:"cube", key:k, label, color:t.color, shape:t.shape,
       ...nodeSize(label, t.shape === "round-rectangle" ? 0 : 16)}, classes:cls.join(" ")});
   }
@@ -875,17 +888,28 @@ function graphElements(){
     if (S.focus.type === "report" && S.focus.key === k) cls.push("focus");
     els.push({group:"nodes", data:{id:nid("report", k), type:"report", key:k, label:r.name, ...nodeSize(r.name, 12)}, classes:cls.join(" ")});
   }
-  for (const k of cubes) for (const src of (M.readsFrom.get(k) || [])) if (cubes.has(src)){
-    const cyc = M.inCycle.has(k) && M.comp.get(k) === M.comp.get(src);
-    els.push({group:"edges", data:{id:"e:" + src + "→" + k, source:nid("cube", src), target:nid("cube", k)}, classes:cyc ? "cycle" : ""});
+  const inSet = (m) => nodes.has(m);
+  const seenEdge = new Set();
+  const edge = (src, tgt, dashed, cls) => {
+    const id = "e:" + src + "→" + tgt; if (seenEdge.has(id)) return; seenEdge.add(id);
+    els.push({group:"edges", data:{id, source:src, target:tgt}, classes:[cls, dashed ? "indirect" : ""].filter(Boolean).join(" ")});
+  };
+  // node <- what it reads from (nearest shown, through hidden types)
+  for (const k of nodes){
+    const near = filterOn() ? nearest(k, M.readsFrom, (m) => shown(m)) : new Map([...(M.readsFrom.get(k)||[])].map(x => [x,1]));
+    for (const [m, d] of near) if (inSet(m)){
+      const cyc = M.inCycle.has(k) && M.comp.get(k) === M.comp.get(m) && d === 1;
+      edge(nid("cube", m), nid("cube", k), d > 1, cyc ? "cycle" : "");
+    }
   }
-  for (const r of reports) for (const c of (M.cubesOf.get(r) || [])) if (cubes.has(c))
-    els.push({group:"edges", data:{id:"e:" + c + "→r:" + r, source:nid("cube", c), target:nid("report", r)}, classes:"toreport"});
+  // report <- what it uses (direct, or nearest shown through hidden types)
+  for (const r of reports) for (const x of (M.nodesOf.get(r) || [])){
+    if (inSet(x)) edge(nid("cube", x), nid("report", r), false, "toreport");
+    else if (!shown(x)) for (const m of nearest(x, M.readsFrom, shown).keys()) if (inSet(m)) edge(nid("cube", m), nid("report", r), true, "toreport");
+  }
   return els;
 }
-
 function cssVar(n){ return getComputedStyle(document.documentElement).getPropertyValue(n).trim(); }
-
 function ensureCy(){
   if (S.cy) return S.cy;
   if (window.cytoscapeDagre && !ensureCy._reg){ cytoscape.use(cytoscapeDagre); ensureCy._reg = true; }
@@ -893,8 +917,7 @@ function ensureCy(){
   S.cy = cytoscape({
     container: $("cy"), minZoom: 0.05, maxZoom: 3,
     style: [
-      {selector:"node", style:{
-        "shape":"round-rectangle", "label":"data(label)", "text-wrap":"wrap", "text-max-width":"240px",
+      {selector:"node", style:{"shape":"round-rectangle", "label":"data(label)", "text-wrap":"wrap", "text-max-width":"240px",
         "text-valign":"center", "text-halign":"center", "font-size":"12px", "font-family":"Segoe UI, system-ui, sans-serif",
         "width":"data(w)", "height":"data(h)", "color":v("--ink"), "border-width":2}},
       {selector:"node.cube", style:{"shape":"data(shape)", "background-color":"data(color)", "background-opacity":0.13, "border-color":"data(color)"}},
@@ -906,6 +929,7 @@ function ensureCy(){
       {selector:"edge", style:{"width":1.6, "line-color":v("--grey"), "target-arrow-color":v("--grey"),
         "target-arrow-shape":"triangle", "curve-style":"bezier", "arrow-scale":0.9}},
       {selector:"edge.toreport", style:{"line-color":v("--report"), "target-arrow-color":v("--report"), "opacity":0.7}},
+      {selector:"edge.indirect", style:{"line-style":"dashed", "line-dash-pattern":[6, 4]}},
       {selector:"edge.cycle", style:{"line-color":v("--warn"), "target-arrow-color":v("--warn"), "line-style":"dashed", "width":2.2}},
       {selector:".faded", style:{"opacity":0.2}}
     ]
@@ -928,13 +952,11 @@ function highlight(id){
 }
 function fitGraph(){ const cy = S.cy; cy.fit(undefined, 40); if (cy.zoom() > 1.3){ cy.zoom(1.3); cy.center(); } }
 function renderGraph(refit){
-  const cy = ensureCy();
-  const els = graphElements();
+  const cy = ensureCy(), els = graphElements();
   cy.elements().remove(); cy.add(els);
   $("emptyGraph").classList.toggle("hidden", els.length > 0);
-  cy.layout(window.cytoscapeDagre
-    ? {name:"dagre", rankDir:"LR", nodeSep:18, rankSep:90, edgeSep:10, animate:false, fit:true, padding:40}
-    : {name:"breadthfirst", directed:true, padding:40}).run();
+  cy.layout(window.cytoscapeDagre ? {name:"dagre", rankDir:"LR", nodeSep:18, rankSep:90, edgeSep:10, animate:false, fit:true, padding:40}
+                                  : {name:"breadthfirst", directed:true, padding:40}).run();
   if (refit !== false) fitGraph();
   if (S.focus.type !== "all") cy.getElementById(nid(S.focus.type, S.focus.key)).select();
 }
@@ -947,55 +969,58 @@ $("btnPng").onclick = () => {
 };
 
 /* ============================ details panel ============================ */
-function depthLabel(d){ return d <= 1 ? "direct" : `${d} levels`; }
+const depthLabel = (d) => d <= 1 ? "direct" : `${d} levels`;
 const byLabel = (a,b) => a.label.localeCompare(b.label) || (a.sub||"").localeCompare(b.sub||"");
 const byDepth = (a,b) => (a.depth - b.depth) || byLabel(a,b);
 function linkList(items){
   if (!items.length) return `<ul class="links"><li class="none">None</li></ul>`;
   return `<ul class="links">` + items.map(it =>
-    `<li data-type="${it.type}" data-key="${esc(it.key)}" title="Click to centre on it"><span>${esc(it.label)}${it.sub ? `<br><span class="small muted">${esc(it.sub)}</span>` : ""}</span><span class="d">${esc(it.d || "")}</span></li>`
-  ).join("") + `</ul>`;
+    (it.d || "").length > 16
+      ? `<li data-type="${it.type}" data-key="${esc(it.key)}" title="Click to centre on it"><span>${esc(it.label)}${it.sub ? `<br><span class="small muted">${esc(it.sub)}</span>` : ""}<br><span class="small" style="color:var(--accent)">${esc(it.d)}</span></span></li>`
+      : `<li data-type="${it.type}" data-key="${esc(it.key)}" title="Click to centre on it"><span>${esc(it.label)}${it.sub ? `<br><span class="small muted">${esc(it.sub)}</span>` : ""}</span><span class="d">${esc(it.d || "")}</span></li>`).join("") + `</ul>`;
 }
-const cubeItem = (k, d, lbl) => { const c = S.model.cubes.get(k); return {type:"cube", key:k, label:c.name, sub:cubeSub(c), depth:d || 0, d:lbl != null ? lbl : d == null ? "" : depthLabel(d)}; };
+const nodeItem = (k, d, lbl) => { const n = S.model.nodes.get(k); return {type:"cube", key:k, label:n.name, sub:nodeSub(n), depth:d || 0, d:lbl != null ? lbl : d == null ? "" : depthLabel(d)}; };
 const reportItem = (k, d) => ({type:"report", key:k, label:S.model.reports.get(k).name, d:d || "", depth:0});
 
 function summaryPanel(){
-  const M = S.model, vis = [...M.cubes.keys()].filter(typeVisible);
-  const unused = vis.filter(k => M.stats.get(k).status === "Unused").length;
-  return `<div class="kind">Whole map</div><h2>${esc(S.fileName)}</h2>
+  const M = S.model, vis = [...M.nodes.keys()].filter(shown);
+  const unused = vis.filter(k => M.full.get(k).status === "Unused").length;
+  return `<div class="kind">Whole map</div><h2>${esc(S.fileName)}</h2>${filterNote()}
     <div class="stats">
       <div class="stat"><div class="n">${vis.length}</div><div class="l">Sources shown</div></div>
       <div class="stat"><div class="n">${M.reports.size}</div><div class="l">Reports</div></div>
-      <div class="stat"><div class="n">${M.notes.depLinks}</div><div class="l">Source → cube links</div></div>
+      <div class="stat"><div class="n">${M.notes.depLinks}</div><div class="l">Reads-from links</div></div>
     </div>
     <h4>By type</h4><ul class="links">${[...M.types.values()].sort((a,b)=>b.count-a.count).map(t =>
       `<li class="none"><span>${esc(t.name)}</span><span class="d">${t.count}</span></li>`).join("")}</ul>
     ${M.inCycle.size ? `<div class="note">${plural(M.inCycle.size, "source")} ${M.inCycle.size === 1 ? "sits" : "sit"} on circular references. See Overview.</div>` : ""}
     ${unused ? `<p class="muted small">${plural(unused, "source")} ${unused === 1 ? "is" : "are"} unused (no reports, nothing reads ${unused === 1 ? "it" : "them"}).</p>` : ""}
-    <p class="muted small">Pick a source or report on the left, or double-click a box, to see its lineage.</p>`;
+    <p class="muted small">Pick a source or report on the left, or double-click a box, to see its lineage. Use the type boxes on the left to focus on, say, only SQL databases or only cubes.</p>`;
 }
-
 function renderDetails(){
   const M = S.model, sel = S.selected, el = $("details");
   if (!M) return;
   if (!sel){ el.innerHTML = summaryPanel(); return; }
   let html = "";
   if (sel.type === "cube"){
-    const c = M.cubes.get(sel.key), st = M.stats.get(sel.key);
-    const directUp = [...(M.readsFrom.get(sel.key) || [])].map(k => cubeItem(k)).sort(byLabel);
-    const directDown = [...(M.readBy.get(sel.key) || [])].map(k => cubeItem(k)).sort(byLabel);
+    const n = M.nodes.get(sel.key), st = statsFor(sel.key);
+    const via = (d) => d <= 1 ? "direct" : `through ${d - 1} hidden`;
+    const directUp = [...st.nearUp].map(([k,d]) => nodeItem(k, d, filterOn() ? via(d) : null)).sort(byDepth);
+    const directDown = [...st.nearDown].map(([k,d]) => nodeItem(k, d, filterOn() ? via(d) : null)).sort(byDepth);
     const reps = [...(M.reportsOf.get(sel.key) || [])].map(k => reportItem(k)).sort(byLabel);
-    const allUp = [...st.up].map(([k,d]) => cubeItem(k,d)).sort(byDepth);
-    const allDown = [...st.down].map(([k,d]) => cubeItem(k,d)).sort(byDepth);
+    const allUp = [...st.upShown].map(([k,d]) => nodeItem(k,d)).sort(byDepth);
+    const allDown = [...st.downShown].map(([k,d]) => nodeItem(k,d)).sort(byDepth);
     const direct = M.reportsOf.get(sel.key) || new Set();
     const viaReports = [...st.impacted].filter(r => !direct.has(r)).map(r => {
-      const via = [...(M.cubesOf.get(r) || [])].filter(x => st.down.has(x)).map(x => M.cubes.get(x).name);
-      return reportItem(r, "via " + via.join(", "));
+      const v = [...(M.nodesOf.get(r) || [])].filter(x => st.down.has(x)).map(x => M.nodes.get(x).name);
+      return reportItem(r, "via " + v.join(", "));
     }).sort(byLabel);
-    const badge = st.status === "Unused" ? '<span class="badge">Unused</span>' : st.status === "Feeds other sources only" ? '<span class="badge">Feeds other sources only</span>' : '<span class="badge ok">Used by reports</span>';
-    html = `<div class="kind">${esc(c.type || "Source (no type)")}</div><h2>${esc(c.name)}</h2>
-      <div class="muted">${esc(c.server || "(no server)")} / ${esc(c.database || "(no database)")}${c.cube ? " / " + esc(c.cube) : ""}</div>
+    const badge = st.status === "Unused" ? '<span class="badge">Unused</span>' : st.status === "Feeds other cubes only" ? '<span class="badge">Feeds other cubes only</span>' : '<span class="badge ok">Used by reports</span>';
+    const where = n.kind === "cube" ? (n.servers.size ? "Referenced on " + [...n.servers].join(", ") : "Cube") : (n.server || "(no server)");
+    html = `<div class="kind">${esc(n.type || "Source (no type)")}</div><h2>${esc(n.name)}</h2>
+      <div class="muted">${esc(where)}</div>
       <div style="margin-top:6px">${badge}${st.inCycle ? '<span class="badge warn">Circular reference</span>' : ""}</div>
+      ${filterNote()}
       <div class="stats">
         <div class="stat"><div class="n">${st.directUp}<small> / ${st.totalUp}</small></div><div class="l">Reads from<br>direct / total</div></div>
         <div class="stat"><div class="n">${st.directDown}<small> / ${st.totalDown}</small></div><div class="l">Read by<br>direct / total</div></div>
@@ -1007,25 +1032,25 @@ function renderDetails(){
       <h4>Used in reports (${reps.length})</h4>${linkList(reps)}
       ${allUp.length > directUp.length ? `<details class="more"><summary>Everything upstream (${allUp.length})</summary>${linkList(allUp)}</details>` : ""}
       ${allDown.length > directDown.length ? `<details class="more"><summary>Everything downstream (${allDown.length})</summary>${linkList(allDown)}</details>` : ""}
-      ${viaReports.length ? `<details class="more"><summary>Reports affected through other sources (${viaReports.length})</summary>${linkList(viaReports)}</details>` : ""}`;
+      ${viaReports.length ? `<details class="more"><summary>Reports affected through other cubes (${viaReports.length})</summary>${linkList(viaReports)}</details>` : ""}`;
   } else {
-    const r = M.reports.get(sel.key), st = M.reportStats.get(sel.key);
-    const direct = [...(M.cubesOf.get(sel.key) || [])].map(k => cubeItem(k)).sort(byLabel);
-    const upstream = [...st.all].filter(([,d]) => d > 0).map(([k,d]) => cubeItem(k, d, `${d} level${d > 1 ? "s" : ""} up`)).sort(byDepth);
+    const r = M.reports.get(sel.key), st = reportStatsFor(sel.key);
+    const usesAll = [...(M.nodesOf.get(sel.key) || [])].map(k => nodeItem(k)).sort(byLabel);
+    const deps = st.list.map(([k, v]) => nodeItem(k, v.depth, v.depth === 0 ? "direct" : "via " + v.via.join(" › "))).sort(byDepth);
     const sharing = new Map();
-    for (const c of (M.cubesOf.get(sel.key) || [])) for (const o of (M.reportsOf.get(c) || [])) if (o !== sel.key){
-      if (!sharing.has(o)) sharing.set(o, []); sharing.get(o).push(M.cubes.get(c).name);
+    for (const c of (M.nodesOf.get(sel.key) || [])) for (const o of (M.reportsOf.get(c) || [])) if (o !== sel.key){
+      if (!sharing.has(o)) sharing.set(o, []); sharing.get(o).push(M.nodes.get(c).name);
     }
     const share = [...sharing].map(([k, cs]) => reportItem(k, "shares " + cs.join(", "))).sort(byLabel);
-    html = `<div class="kind">Report</div><h2>${esc(r.name)}</h2>
+    html = `<div class="kind">Report</div><h2>${esc(r.name)}</h2>${filterNote()}
       <div class="stats">
-        <div class="stat"><div class="n">${st.direct}</div><div class="l">Sources used<br>directly</div></div>
-        <div class="stat"><div class="n">${st.total - st.direct}</div><div class="l">Upstream<br>sources</div></div>
-        <div class="stat"><div class="n">${st.total}</div><div class="l">Sources it<br>depends on</div></div>
+        <div class="stat"><div class="n">${usesAll.length}</div><div class="l">Used<br>directly</div></div>
+        <div class="stat"><div class="n">${st.total}</div><div class="l">Depends on${filterOn() ? "<br>(shown types)" : "<br>in total"}</div></div>
+        <div class="stat"><div class="n">${st.list.filter(([n]) => M.nodes.get(n).kind === "source").length}</div><div class="l">Databases /<br>non-cube sources</div></div>
       </div>
-      <h4>Uses (${direct.length})</h4>${linkList(direct)}
-      <h4>Which read from (${upstream.length})</h4>${linkList(upstream)}
-      ${share.length ? `<details class="more"><summary>Other reports on the same sources (${share.length})</summary>${linkList(share)}</details>` : ""}`;
+      <h4>Depends on${filterOn() ? " (shown types)" : ""} (${deps.length})</h4>${linkList(deps)}
+      <h4>Uses directly (${usesAll.length})</h4>${linkList(usesAll)}
+      ${share.length ? `<details class="more"><summary>Other reports on the same cubes (${share.length})</summary>${linkList(share)}</details>` : ""}`;
   }
   const isFocus = S.focus && sel.type === S.focus.type && sel.key === S.focus.key;
   html += `<div class="btnrow">
@@ -1043,59 +1068,70 @@ function expand(sel){
   const M = S.model;
   S.extra.add(nid(sel.type, sel.key));
   if (sel.type === "cube"){
-    for (const k of (M.readsFrom.get(sel.key) || [])) S.extra.add(nid("cube", k));
-    for (const k of (M.readBy.get(sel.key) || [])) S.extra.add(nid("cube", k));
+    for (const k of statsFor(sel.key).nearUp.keys()) S.extra.add(nid("cube", k));
+    for (const k of statsFor(sel.key).nearDown.keys()) S.extra.add(nid("cube", k));
     for (const r of (M.reportsOf.get(sel.key) || [])) S.extra.add(nid("report", r));
-  } else for (const c of (M.cubesOf.get(sel.key) || [])) S.extra.add(nid("cube", c));
+  } else for (const c of (M.nodesOf.get(sel.key) || [])) S.extra.add(nid("cube", c));
   renderGraph(true); renderDetails();
   S.cy.getElementById(nid(sel.type, sel.key)).select();
 }
 
 /* ============================ overview ============================ */
-function cubeRows(){
+function sourceRows(){
   const M = S.model;
-  return [...M.cubes.values()].filter(c => typeVisible(c.key)).map(c => { const st = M.stats.get(c.key); return {
-    _type:"cube", _key:c.key, Name:c.name, Type:c.type, Server:c.server, Database:c.database, Cube:c.cube,
-    "Reads from (direct)":st.directUp, "Reads from (total)":st.totalUp,
-    "Read by (direct)":st.directDown, "Read by (total)":st.totalDown,
-    "Reports (direct)":st.directReports, "Reports (impacted)":st.impactedReports,
-    "Circular ref":st.inCycle ? "Yes" : "", Status:st.status }; });
+  return [...M.nodes.values()].filter(n => shown(n.key)).map(n => { const st = statsFor(n.key); return {
+    _type:"cube", _key:n.key, Name:n.name, Type:n.type, Server:n.kind === "cube" ? [...n.servers].join(", ") : n.server,
+    "Reads from (direct)":st.directUp, "Reads from (total)":st.totalUp, "Read by (direct)":st.directDown, "Read by (total)":st.totalDown,
+    "Reports (direct)":st.directReports, "Reports (impacted)":st.impactedReports, "Circular ref":st.inCycle ? "Yes" : "", Status:st.status }; });
 }
 function reportRows(){
   const M = S.model;
-  return [...M.reports.values()].map(r => { const st = M.reportStats.get(r.key); return {
-    _type:"report", _key:r.key, Report:r.name, "Sources (direct)":st.direct, "Sources (incl. upstream)":st.total,
-    "Direct sources":[...(M.cubesOf.get(r.key)||[])].map(k => M.cubes.get(k).name).sort().join(", ") }; });
+  return [...M.reports.values()].map(r => { const st = reportStatsFor(r.key); return {
+    _type:"report", _key:r.key, Report:r.name, "Used directly":(M.nodesOf.get(r.key)||new Set()).size,
+    [filterOn() ? "Depends on (shown types)" : "Depends on (total)"]:st.total,
+    [filterOn() ? "Shown-type sources" : "All sources"]:st.list.map(([n]) => M.nodes.get(n).name).sort().join(", ") }; });
+}
+function reportSourceRows(){
+  const M = S.model, out = [];
+  for (const r of M.reports.values()) for (const [k, v] of reportStatsFor(r.key).list){
+    const n = M.nodes.get(k);
+    out.push({_type:"report", _key:r.key, Report:r.name, Source:n.name, Type:n.type, Server:n.kind === "cube" ? "" : n.server,
+      Depth:v.depth, Via:v.depth === 0 ? "(used directly)" : v.via.join(" › ")});
+  }
+  return out;
 }
 function renderOverview(){
-  const M = S.model, n = M.notes, m = S.mapping;
-  const unused = [...M.stats.values()].filter(s => s.status === "Unused").length;
+  const M = S.model, n = M.notes;
+  const unused = [...M.full.values()].filter(s => s.status === "Unused").length;
+  const cubes = [...M.nodes.values()].filter(x => x.kind === "cube").length;
   $("kpis").innerHTML = [
-    [M.cubes.size,"Sources"],[M.reports.size,"Reports"],[n.reportLinks,"Report → source links"],[n.depLinks,"Source → cube links"],
-    [M.inCycle.size,"In circular references"],[unused,"Unused sources"]
+    [cubes,"Cubes"],[M.nodes.size - cubes,"Other sources (databases…)"],[M.reports.size,"Reports"],
+    [n.depLinks,"Reads-from links"],[M.inCycle.size,"In circular references"],[unused,"Unused"]
   ].map(([v,l]) => `<div class="kpi"><div class="n">${v}</div><div class="l">${l}</div></div>`).join("");
-  const notes = [];
-  if (m.report.use) notes.push(`Report sheet “${m.report.sheet}”: ${n.rowsReport} rows read, ${n.usableReport} usable, ${n.reportLinks} distinct report → source links (${n.usableReport - n.reportLinks} repeats counted once).`);
-  if (m.dep.use) notes.push(`Cube-link sheet “${m.dep.sheet}”: ${n.usableDep} usable link rows, ${n.depLinks} distinct links (${n.usableDep - n.depLinks - n.selfRefs} repeats counted once).`);
-  if (n.skippedReport) notes.push(`${n.skippedReport} report rows skipped: no Database or Cube.`);
-  if (n.skippedDep) notes.push(`${n.skippedDep} link rows skipped: a source but no cube.`);
-  if (n.selfRefs) notes.push(`${n.selfRefs} rows where something reads from itself were ignored.`);
-  if (n.typesFilled) notes.push(`${n.typesFilled} blank Type values filled in from other rows naming the same source.`);
-  for (const g of n.cycleGroups.values()) notes.push(`Circular reference between: ${g.map(k => M.cubes.get(k).name).sort().join(" ↔ ")}.`);
-  if (n.sameName.length) notes.push(`Same name used by more than one source (kept apart by type/server/database): ${n.sameName.slice(0, 20).join(", ")}${n.sameName.length > 20 ? "…" : ""}.`);
+  const notes = [`${n.rows} rows read, ${n.usable} usable, ${n.distinctRows} distinct (repeats counted once).`];
+  if (n.skipped) notes.push(`${plural(n.skipped, "row")} skipped: no Cube, and not a Report with a Database.`);
+  if (n.selfRefs) notes.push(`${plural(n.selfRefs, "row")} where a cube reads from itself ignored.`);
+  if (n.blankTypeCubes) notes.push(`${plural(n.blankTypeCubes, "row")} with no Source Type had a Database matching a cube name, so ${n.blankTypeCubes === 1 ? "it was" : "they were"} treated as that cube.`);
+  notes.push(`Cubes are matched by name and shown as “${M.cubeLabel}”. Change which Source Types count as cubes under Columns….`);
+  if (n.cubeOnManyServers.length) notes.push(`Cubes referenced on more than one server (kept as one cube): ${n.cubeOnManyServers.slice(0, 10).join("; ")}${n.cubeOnManyServers.length > 10 ? "…" : ""}.`);
+  const cg = new Map(); for (const k of M.inCycle){ const g = M.comp.get(k); cg.set(g, (cg.get(g)||[]).concat(M.nodes.get(k).name)); }
+  for (const g of cg.values()) notes.push(`Circular reference between: ${g.sort().join(" ↔ ")}.`);
+  if (n.sameName.length) notes.push(`Same name used by more than one source (kept apart by type/server): ${n.sameName.slice(0, 20).join(", ")}${n.sameName.length > 20 ? "…" : ""}.`);
   $("dataNotes").innerHTML = `<b>Data notes</b><ul>${notes.map(x => `<li>${esc(x)}</li>`).join("")}</ul>`;
+  $("ovTypeNote").textContent = filterOn() ? "Showing only: " + [...S.shownTypes].map(k => M.types.get(k).name).join(", ") : "";
   renderOvTable();
 }
 function renderOvTable(){
-  let rows = S.ovTab === "cube" ? cubeRows() : reportRows();
+  const make = S.ovTab === "cube" ? sourceRows : S.ovTab === "report" ? reportRows : reportSourceRows;
+  const all = make(); let rows = all;
   const q = norm($("ovSearch").value);
   if (q) rows = rows.filter(r => norm(Object.entries(r).filter(([k]) => !k.startsWith("_")).map(([,v]) => v).join(" ")).includes(q));
-  const sample = (S.ovTab === "cube" ? cubeRows() : reportRows())[0] || {};
+  const sample = all[0] || {};
   const cols = Object.keys(sample).filter(k => !k.startsWith("_"));
   const {col, dir} = S.ovSort;
   const isNum = (c) => typeof sample[c] === "number";
   if (col && cols.includes(col)) rows.sort((a,b) => (isNum(col) ? a[col] - b[col] : String(a[col]).localeCompare(String(b[col]))) * dir);
-  $("ovTable").innerHTML = `<tr>${cols.map(c => `<th data-col="${esc(c)}" class="${isNum(c)?"num":""}">${esc(c)}${col===c?(dir>0?" ▲":" ▼"):""}</th>`).join("")}</tr>` +
+  $("ovTable").innerHTML = (cols.length ? `<tr>${cols.map(c => `<th data-col="${esc(c)}" class="${isNum(c)?"num":""}">${esc(c)}${col===c?(dir>0?" ▲":" ▼"):""}</th>`).join("")}</tr>` : `<tr><td class="muted">Nothing to show with the current types.</td></tr>`) +
     rows.map(r => `<tr>${cols.map((c,i) => i === 0
       ? `<td><a data-type="${r._type}" data-key="${esc(r._key)}">${esc(r[c])}</a></td>`
       : `<td class="${isNum(c)?"num":""}">${esc(r[c])}</td>`).join("")}</tr>`).join("");
@@ -1115,7 +1151,7 @@ $("btnCsv").onclick = () => {
   const csv = [cols.map(q).join(","), ...S._ovRows.map(r => cols.map(c => q(r[c])).join(","))].join("\r\n");
   const a = document.createElement("a");
   a.href = URL.createObjectURL(new Blob(["﻿" + csv], {type:"text/csv"}));
-  a.download = S.ovTab === "cube" ? "source-summary.csv" : "report-summary.csv"; a.click();
+  a.download = {cube:"sources.csv", report:"reports.csv", rsrc:"report-sources.csv"}[S.ovTab]; a.click();
 };
 
 /* ============================ file pickers & drop ============================ */
@@ -1133,12 +1169,12 @@ $("btnSample").onclick = () => {
 if (!SAMPLE) $("btnSample").classList.add("hidden");
 
 /* test hook: lets the automated tests read the computed numbers */
-window.__lineage = { state: S, buildModel, summary(){
-  const M = S.model, out = {};
-  for (const [k, st] of M.stats) out[k] = {DirectUpstream:st.directUp, TotalUpstream:st.totalUp, DirectDownstream:st.directDown,
-    TotalDownstream:st.totalDown, DirectReports:st.directReports, ImpactedReports:st.impactedReports, InCycle:st.inCycle ? 1 : 0};
-  return out;
-}};
+window.__lineage = { state: S, buildModel,
+  summary(){ const out = {}; for (const [k, st] of S.model.full) out[k] = {DirectUpstream:st.directUp, TotalUpstream:st.totalUp,
+    DirectDownstream:st.directDown, TotalDownstream:st.totalDown, DirectReports:st.directReports, ImpactedReports:st.impactedReports, InCycle:st.inCycle ? 1 : 0};
+    return out; },
+  reportSources(){ const out = {}; for (const r of S.model.reports.keys()) out[r] = reportStatsFor(r).list.map(([k, v]) => [k, v.depth]); return out; }
+};
 </script>
 </body>
 </html>

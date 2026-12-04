@@ -5,94 +5,96 @@
    ============================================================================= */
 SET NOCOUNT ON;
 
-DECLARE @expectedCube TABLE
+DECLARE @expectedNode TABLE
 (
-    ObjectType nvarchar(100) COLLATE Latin1_General_100_CI_AS,
-    ServerName nvarchar(256) COLLATE Latin1_General_100_CI_AS, DatabaseName nvarchar(256) COLLATE Latin1_General_100_CI_AS,
-    CubeName nvarchar(256) COLLATE Latin1_General_100_CI_AS,
+    NodeKind nvarchar(10) COLLATE Latin1_General_100_CI_AS, ObjectType nvarchar(100) COLLATE Latin1_General_100_CI_AS,
+    ServerName nvarchar(200) COLLATE Latin1_General_100_CI_AS, Name nvarchar(200) COLLATE Latin1_General_100_CI_AS,
     DirectUpstream int, TotalUpstream int, DirectDownstream int, TotalDownstream int,
     DirectReports int, ImpactedReports int, InCycle int
 );
-INSERT INTO @expectedCube VALUES
-    (N'', N'SSAS-PROD-01', N'Staging', N'Sales_Staging_OLD', 1, 2, 0, 0, 0, 0, 0),
-    (N'Analysis Services', N'SSAS-FIN-01', N'Executive', N'ExecutiveSummary', 3, 13, 0, 0, 2, 2, 0),
-    (N'Analysis Services', N'SSAS-FIN-01', N'Finance', N'Budget', 1, 1, 1, 2, 1, 4, 0),
-    (N'Analysis Services', N'SSAS-FIN-01', N'Finance', N'GeneralLedger', 1, 1, 1, 2, 2, 4, 0),
-    (N'Analysis Services', N'SSAS-FIN-01', N'Finance', N'Profitability', 3, 8, 1, 1, 2, 3, 0),
-    (N'Analysis Services', N'SSAS-PROD-01', N'HR', N'Headcount', 0, 0, 1, 1, 1, 3, 0),
-    (N'Analysis Services', N'SSAS-PROD-01', N'Inventory', N'Inventory', 1, 1, 1, 4, 1, 4, 0),
-    (N'Analysis Services', N'SSAS-PROD-01', N'Sales', N'Returns', 1, 1, 1, 3, 1, 6, 0),
-    (N'Analysis Services', N'SSAS-PROD-01', N'Sales', N'Sales', 1, 1, 3, 7, 1, 8, 0),
-    (N'Analysis Services', N'SSAS-PROD-02', N'Commercial', N'SalesPerformance', 3, 4, 1, 2, 3, 5, 0),
-    (N'Analysis Services', N'SSAS-PROD-02', N'Customer', N'Customer', 0, 0, 1, 3, 1, 5, 0),
-    (N'Analysis Services', N'SSAS-PROD-02', N'Forecast', N'DemandForecast', 2, 6, 1, 1, 1, 1, 1),
-    (N'Analysis Services', N'SSAS-PROD-02', N'Forecast', N'ForecastAdjustments', 1, 6, 1, 1, 0, 1, 1),
-    (N'Analysis Services', N'SSAS-PROD-02', N'Sales', N'Sales', 0, 0, 0, 0, 1, 1, 0),
-    (N'Analysis Services', N'SSAS-PROD-02', N'SupplyChain', N'StockCover', 2, 4, 2, 3, 1, 4, 0),
-    (N'SQL Server database', N'FIN-SQL-01', N'FinanceDW', N'', 0, 0, 2, 4, 0, 4, 0),
-    (N'SQL Server database', N'SQL-PROD-01', N'InventoryDB', N'', 0, 0, 1, 5, 0, 4, 0),
-    (N'SQL Server database', N'SQL-PROD-01', N'SalesDW', N'', 0, 0, 2, 9, 1, 9, 0);
+INSERT INTO @expectedNode VALUES
+    (N'Cube', N'Analysis Services', N'', N'Budget', 1, 1, 1, 2, 1, 4, 0),
+    (N'Cube', N'Analysis Services', N'', N'Customer', 1, 1, 1, 3, 1, 5, 0),
+    (N'Cube', N'Analysis Services', N'', N'DemandForecast', 2, 7, 1, 1, 1, 1, 1),
+    (N'Cube', N'Analysis Services', N'', N'ExecutiveSummary', 3, 16, 0, 0, 2, 2, 0),
+    (N'Cube', N'Analysis Services', N'', N'ForecastAdjustments', 1, 7, 1, 1, 0, 1, 1),
+    (N'Cube', N'Analysis Services', N'', N'GeneralLedger', 1, 1, 1, 2, 2, 4, 0),
+    (N'Cube', N'Analysis Services', N'', N'Headcount', 1, 1, 1, 1, 1, 3, 0),
+    (N'Cube', N'Analysis Services', N'', N'Inventory', 1, 1, 1, 4, 1, 4, 0),
+    (N'Cube', N'Analysis Services', N'', N'Logistics', 0, 0, 1, 4, 0, 4, 0),
+    (N'Cube', N'Analysis Services', N'', N'Profitability', 3, 9, 1, 1, 2, 3, 0),
+    (N'Cube', N'Analysis Services', N'', N'Returns', 1, 1, 1, 3, 1, 6, 0),
+    (N'Cube', N'Analysis Services', N'', N'Sales', 1, 1, 3, 7, 2, 9, 0),
+    (N'Cube', N'Analysis Services', N'', N'Sales_Staging_OLD', 1, 2, 0, 0, 0, 0, 0),
+    (N'Cube', N'Analysis Services', N'', N'SalesPerformance', 3, 5, 1, 2, 3, 5, 0),
+    (N'Cube', N'Analysis Services', N'', N'StockCover', 3, 5, 2, 3, 1, 4, 0),
+    (N'Source', N'SQL Server database', N'FIN-SQL-01', N'FinanceDW', 0, 0, 2, 4, 0, 4, 0),
+    (N'Source', N'SQL Server database', N'SQL-PROD-01', N'HRDB', 0, 0, 1, 2, 0, 3, 0),
+    (N'Source', N'SQL Server database', N'SQL-PROD-01', N'Inventory', 0, 0, 1, 5, 0, 4, 0),
+    (N'Source', N'SQL Server database', N'SQL-PROD-01', N'SalesDW', 0, 0, 2, 9, 1, 10, 0),
+    (N'Source', N'SQL Server database', N'SQL-PROD-02', N'CRM', 0, 0, 1, 4, 0, 5, 0);
 
-DECLARE @expectedReport TABLE (ReportName nvarchar(400) COLLATE Latin1_General_100_CI_AS, DirectCubes int, TotalCubes int);
+DECLARE @expectedReport TABLE (ReportName nvarchar(400) COLLATE Latin1_General_100_CI_AS,
+                               DirectNodes int, TotalNodes int, SqlSources int);
 INSERT INTO @expectedReport VALUES
-    (N'Board Pack', 1, 14),
-    (N'Budget vs Actual', 2, 3),
-    (N'Customer 360', 2, 5),
-    (N'Daily Sales Dashboard', 2, 3),
-    (N'Demand Planning', 1, 7),
-    (N'Executive KPI Scorecard', 3, 14),
-    (N'HR Headcount Report', 1, 1),
-    (N'Monthly P&L', 2, 9),
-    (N'Ops Daily Extract', 1, 1),
-    (N'Regional Sales Review', 1, 5),
-    (N'Sales Ops (DR)', 1, 1),
-    (N'Stock Cover Report', 2, 5);
+    (N'Board Pack', 1, 17, 5),
+    (N'Budget vs Actual', 2, 3, 1),
+    (N'Customer 360', 2, 6, 2),
+    (N'Daily Sales Dashboard', 2, 3, 1),
+    (N'Demand Planning', 1, 8, 2),
+    (N'Executive KPI Scorecard', 3, 17, 5),
+    (N'HR Headcount Report', 1, 2, 1),
+    (N'Monthly P&L', 2, 10, 3),
+    (N'Ops Daily Extract', 1, 1, 1),
+    (N'Regional Sales Review', 1, 6, 2),
+    (N'Sales', 1, 2, 1),
+    (N'Stock Cover Report', 2, 6, 2);
 
 /* 1. Overall counts */
 SELECT  CheckName = N'Row counts',
-        Expected  = CONCAT(N'cubes=18, reports=12, report links=19, cube links=20'),
-        Actual    = CONCAT(N'cubes=', (SELECT COUNT(*) FROM lineage.Cube),
+        Expected  = N'nodes=20, reports=12, report links=19, dependencies=23',
+        Actual    = CONCAT(N'nodes=', (SELECT COUNT(*) FROM lineage.Node),
                            N', reports=', (SELECT COUNT(*) FROM lineage.Report),
-                           N', report links=', (SELECT COUNT(*) FROM lineage.ReportCube),
-                           N', cube links=', (SELECT COUNT(*) FROM lineage.CubeDependency)),
-        Result    = CASE WHEN (SELECT COUNT(*) FROM lineage.Cube) = 18
+                           N', report links=', (SELECT COUNT(*) FROM lineage.ReportNode),
+                           N', dependencies=', (SELECT COUNT(*) FROM lineage.NodeDependency)),
+        Result    = CASE WHEN (SELECT COUNT(*) FROM lineage.Node) = 20
                           AND (SELECT COUNT(*) FROM lineage.Report) = 12
-                          AND (SELECT COUNT(*) FROM lineage.ReportCube) = 19
-                          AND (SELECT COUNT(*) FROM lineage.CubeDependency) = 20
+                          AND (SELECT COUNT(*) FROM lineage.ReportNode) = 19
+                          AND (SELECT COUNT(*) FROM lineage.NodeDependency) = 23
                          THEN N'PASS' ELSE N'FAIL' END;
 
-/* 2. Per-cube counts (vCubeSummary) */
-SELECT  e.ObjectType, e.ServerName, e.DatabaseName, e.CubeName,
+/* 2. Per-node counts (vNodeSummary) */
+SELECT  e.NodeKind, e.ObjectType, e.ServerName, e.Name,
         Expected = CONCAT(e.DirectUpstream, N'/', e.TotalUpstream, N' up, ', e.DirectDownstream, N'/', e.TotalDownstream,
                           N' down, ', e.DirectReports, N'/', e.ImpactedReports, N' reports, cycle=', e.InCycle),
         Actual   = CONCAT(s.DirectUpstream, N'/', s.TotalUpstream, N' up, ', s.DirectDownstream, N'/', s.TotalDownstream,
                           N' down, ', s.DirectReports, N'/', s.ImpactedReports, N' reports, cycle=', CAST(s.InCycle AS int)),
-        Result   = CASE WHEN s.CubeID IS NOT NULL
+        Result   = CASE WHEN s.NodeID IS NOT NULL
                          AND s.DirectUpstream = e.DirectUpstream AND s.TotalUpstream = e.TotalUpstream
                          AND s.DirectDownstream = e.DirectDownstream AND s.TotalDownstream = e.TotalDownstream
                          AND s.DirectReports = e.DirectReports AND s.ImpactedReports = e.ImpactedReports
                          AND CAST(s.InCycle AS int) = e.InCycle
                         THEN N'PASS' ELSE N'FAIL' END
-FROM @expectedCube AS e
-LEFT JOIN lineage.vCubeSummary AS s
-  ON s.ObjectType = e.ObjectType AND s.ServerName = e.ServerName
- AND s.DatabaseName = e.DatabaseName AND s.CubeName = e.CubeName
-ORDER BY Result, e.ObjectType, e.ServerName, e.DatabaseName, e.CubeName;
+FROM @expectedNode AS e
+LEFT JOIN lineage.vNodeSummary AS s
+  ON s.NodeKind = e.NodeKind AND s.ObjectType = e.ObjectType AND s.ServerName = e.ServerName AND s.Name = e.Name
+ORDER BY Result, e.NodeKind, e.Name;
 
-/* 3. Per-report counts (vReportDependency) */
+/* 3. Per-report counts (vReportSource), including "SQL databases this report ultimately reads" */
 SELECT  e.ReportName,
-        Expected = CONCAT(e.DirectCubes, N' direct / ', e.TotalCubes, N' total cubes'),
-        Actual   = CONCAT(a.DirectCubes, N' direct / ', a.TotalCubes, N' total cubes'),
-        Result   = CASE WHEN a.DirectCubes = e.DirectCubes AND a.TotalCubes = e.TotalCubes THEN N'PASS' ELSE N'FAIL' END
+        Expected = CONCAT(e.DirectNodes, N' direct / ', e.TotalNodes, N' total / ', e.SqlSources, N' SQL databases'),
+        Actual   = CONCAT(a.DirectNodes, N' direct / ', a.TotalNodes, N' total / ', a.SqlSources, N' SQL databases'),
+        Result   = CASE WHEN a.DirectNodes = e.DirectNodes AND a.TotalNodes = e.TotalNodes AND a.SqlSources = e.SqlSources
+                        THEN N'PASS' ELSE N'FAIL' END
 FROM @expectedReport AS e
 LEFT JOIN
 (
-    SELECT r.ReportName,
-           DirectCubes = SUM(CASE WHEN d.IsDirect = 1 THEN 1 ELSE 0 END),
-           TotalCubes  = COUNT(*)
-    FROM lineage.vReportDependency AS d
-    JOIN lineage.Report AS r ON r.ReportID = d.ReportID
-    GROUP BY r.ReportName
+    SELECT s.ReportName,
+           DirectNodes = SUM(CASE WHEN s.Depth = 0 THEN 1 ELSE 0 END),
+           TotalNodes  = COUNT(*),
+           SqlSources  = SUM(CASE WHEN s.ObjectType = N'SQL Server database' THEN 1 ELSE 0 END)
+    FROM lineage.vReportSource AS s
+    GROUP BY s.ReportName
 ) AS a ON a.ReportName = e.ReportName
 ORDER BY Result, e.ReportName;
 GO

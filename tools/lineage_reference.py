@@ -1,89 +1,111 @@
 """
 Reference implementation of the lineage rules, in plain Python.
 
-The SQL (load procedure + views) and the HTML explorer implement the same rules;
-the tests compare both against this module, and tools/generate_sample.py uses it
-to write the expected answers into sql/05_verify_sample.sql.
+The SQL (load procedure + views), the Python loader and the HTML explorer all
+implement these rules; the tests compare them against this module, and
+tools/generate_sample.py uses it to write the expected answers into
+sql/05_verify_sample.sql.
 
-Identity of a source ("cube" in the code): Type + Server + Database + Cube,
-compared case-insensitively after cleaning. Cube may be blank (whole-database
-sources); Cube and Database may not both be blank.
+INPUT: rows of   Report | Cube | Source Type | Server | Database
+  - Cube + Database ........ the cube reads from that database (its data source)
+  - Report + Cube .......... the report uses the cube
+  - Report, no Cube ........ the report reads the database directly
+  - Report + Cube, no Database: the report uses the cube (no source on this row)
+  - anything else (no Cube and no Report+Database) is skipped
 
-Blank Type: if every typed mention of the same Server + Database + Cube uses one
-single type, the blank is filled with that type; otherwise it stays blank.
+NODES ("sources"):
+  - a cube ................. identified by its name alone (rows don't say where it lives)
+  - a cube-type source ..... Source Type looks like a cube (Analysis Services, SSAS,
+                             Tabular, OLAP, cube...): the Database value is the NAME of
+                             a cube, so it is the same node as that cube
+  - a blank Source Type .... treated as a cube when the Database value matches a cube name
+  - any other source ....... identified by Source Type + Server + Database
+  Reports are separate: a report called "Sales" is never the cube "Sales".
+  Names are compared case-insensitively after cleaning.
 
-Definitions (for a given source C):
-  Upstream   - sources C reads from, directly or through other sources
-  Downstream - sources that read from C, directly or indirectly
-  DirectReports   - reports that use C itself
-  ImpactedReports - reports that use C or any downstream source of C
-  InCycle    - C can reach itself by following "reads from" links
+COUNTS (for a node N):
+  Upstream / Downstream ... what N reads from / what reads from N (direct, and all levels)
+  DirectReports ........... reports that use N itself
+  ImpactedReports ......... reports that use N or anything downstream of N
+  InCycle ................. N can reach itself through "reads from" links
+
+TYPE FILTER: choosing types (e.g. only "SQL Server database") keeps the lineage
+walk going THROUGH hidden types and only reports nodes of the chosen types.
 """
-from collections import defaultdict, deque
+from collections import Counter, defaultdict, deque
 
+CUBE_TYPE_PATTERNS = ["analysis", "ssas", "tabular", "olap", "cube"]
+DEFAULT_CUBE_LABEL = "Analysis Services"
 _WS = str.maketrans({"\t": " ", "\n": " ", "\r": " ", " ": " "})
 
 
 def clean(v):
-    """Same rule as lineage.fn_Clean (SQL), the loader and clean() in the HTML:
-    tabs / line breaks / non-breaking spaces become spaces, then trim."""
+    """Tabs / line breaks / non-breaking spaces become spaces, then trim.
+    Same rule as lineage.fn_Clean (SQL), the loader and clean() in the HTML."""
     if v is None:
         return ""
     return str(v).translate(_WS).strip(" ")
 
 
-def _sdc(s, d, c):
-    return (clean(s).lower(), clean(d).lower(), clean(c).lower())
+def low(v):
+    return clean(v).lower()
 
 
-def _valid(d, c):
-    return clean(d) != "" or clean(c) != ""
+def is_cube_type(t, patterns=CUBE_TYPE_PATTERNS):
+    t = low(t)
+    return bool(t) and any(p in t for p in patterns)
 
 
-def key_function(report_rows, dep_rows):
-    """Returns key(type, server, db, cube) -> (type, server, db, cube), lower-case, with blank types resolved."""
-    types = defaultdict(set)
-    for r, t, s, d, c in report_rows:
-        if clean(r) and _valid(d, c) and clean(t):
-            types[_sdc(s, d, c)].add(clean(t).lower())
-    for t, s, d, c, st, ss, sd, sc in dep_rows:
-        if _valid(d, c) and _valid(sd, sc):
-            if clean(t):
-                types[_sdc(s, d, c)].add(clean(t).lower())
-            if clean(st):
-                types[_sdc(ss, sd, sc)].add(clean(st).lower())
-
-    def key(t, s, d, c):
-        sdc = _sdc(s, d, c)
-        t = clean(t).lower()
-        if not t and len(types.get(sdc, ())) == 1:
-            t = next(iter(types[sdc]))
-        return (t,) + sdc
-    return key
+def cube_key(name):
+    return ("cube", "", "", low(name))
 
 
-def build(report_rows, dep_rows):
-    """report_rows: (report, type, server, db, cube)
-       dep_rows:    (type, server, db, cube, src_type, src_server, src_db, src_cube)
-       Returns (cubes, report_links, deps); a cube key is (type, server, db, cube), all lower-case."""
-    key = key_function(report_rows, dep_rows)
-    valid = _valid
+def build(rows, patterns=CUBE_TYPE_PATTERNS):
+    """rows: (report, cube, source_type, server, database).
+    Returns (nodes, report_links, deps, labels):
+      nodes        set of keys (kind, type, server, name) - all lower-case
+      report_links set of (report_key, node_key)
+      deps         set of (node_key, source_node_key)  - node reads from source
+      labels       dict node_key -> display type label"""
+    cube_names = {low(c) for _, c, _, _, _ in rows if low(c)}
 
-    cubes, report_links, deps = set(), set(), set()
-    for r, t, s, d, c in report_rows:
-        if not clean(r) or not valid(d, c):
-            continue
-        k = key(t, s, d, c)
-        cubes.add(k)
-        report_links.add((clean(r).lower(), k))
-    for t, s, d, c, st, ss, sd, sc in dep_rows:
-        if not valid(d, c) or not valid(sd, sc):
-            continue
-        k, src = key(t, s, d, c), key(st, ss, sd, sc)
-        cubes.update((k, src))
-        if k != src:                      # something reading from itself is ignored
-            deps.add((k, src))
-    return cubes, report_links, deps
+    # display label for cubes: the most common cube-like Source Type in the data
+    counts, first_seen = Counter(), {}
+    for _, _, t, _, d in rows:
+        if low(d) and is_cube_type(t, patterns):
+            counts[low(t)] += 1
+            first_seen.setdefault(low(t), clean(t))
+    cube_label = (first_seen[sorted(counts, key=lambda k: (-counts[k], k))[0]]
+                  if counts else DEFAULT_CUBE_LABEL)
+    type_display = {}
+    for _, _, t, _, _ in rows:
+        if low(t):
+            type_display.setdefault(low(t), clean(t))
+
+    def source_key(t, s, d):
+        if is_cube_type(t, patterns) or (not low(t) and low(d) in cube_names):
+            return cube_key(d)
+        return ("source", low(t), low(s), low(d))
+
+    nodes, links, deps = set(), set(), set()
+    for r, c, t, s, d in rows:
+        rk, has_cube, has_db = low(r), bool(low(c)), bool(low(d))
+        src = source_key(t, s, d) if has_db else None
+        if has_cube:
+            ck = cube_key(c)
+            nodes.add(ck)
+            if rk:
+                links.add((rk, ck))
+            if src:
+                nodes.add(src)
+                if src != ck:                 # a cube reading from itself is ignored
+                    deps.add((ck, src))
+        elif rk and src:
+            nodes.add(src)
+            links.add((rk, src))
+
+    labels = {n: (cube_label if n[0] == "cube" else type_display.get(n[1], "")) for n in nodes}
+    return nodes, links, deps, labels
 
 
 def closure(start, edges):
@@ -101,42 +123,54 @@ def closure(start, edges):
     return seen
 
 
-def summarise(cubes, report_links, deps):
+def summarise(nodes, report_links, deps):
     reads_from, read_by, reports_of = defaultdict(set), defaultdict(set), defaultdict(set)
     for c, src in deps:
         reads_from[c].add(src)
         read_by[src].add(c)
     for r, c in report_links:
         reports_of[c].add(r)
-
     out = {}
-    for c in sorted(cubes):
-        up, down = closure(c, reads_from), closure(c, read_by)
-        in_cycle = c in up
-        up.pop(c, None)
-        down.pop(c, None)
-        impacted = set(reports_of[c])
+    for n in sorted(nodes):
+        up, down = closure(n, reads_from), closure(n, read_by)
+        in_cycle = n in up
+        up.pop(n, None)
+        down.pop(n, None)
+        impacted = set(reports_of[n])
         for d in down:
             impacted |= reports_of[d]
-        out[c] = dict(
-            DirectUpstream=len(reads_from[c]), TotalUpstream=len(up),
-            DirectDownstream=len(read_by[c]), TotalDownstream=len(down),
-            DirectReports=len(reports_of[c]), ImpactedReports=len(impacted),
+        out[n] = dict(
+            DirectUpstream=len(reads_from[n]), TotalUpstream=len(up),
+            DirectDownstream=len(read_by[n]), TotalDownstream=len(down),
+            DirectReports=len(reports_of[n]), ImpactedReports=len(impacted),
             InCycle=int(in_cycle), upstream=up, downstream=down,
         )
     return out
 
 
-def report_summary(report_links, deps):
-    reads_from, direct = defaultdict(set), defaultdict(set)
+def report_sources(report_links, deps, labels, types=None):
+    """report -> {node: depth} for every node the report depends on (depth 0 = used directly),
+    optionally only nodes whose type label is in `types` (walk still passes through other types)."""
+    reads_from = defaultdict(set)
     for c, src in deps:
         reads_from[c].add(src)
-    for r, c in report_links:
-        direct[r].add(c)
+    direct = defaultdict(set)
+    for r, n in report_links:
+        direct[r].add(n)
+    wanted = None if types is None else {t.lower() for t in types}
     out = {}
     for r in sorted(direct):
-        allc = set(direct[r])
-        for c in direct[r]:
-            allc |= set(closure(c, reads_from))
-        out[r] = dict(DirectCubes=len(direct[r]), TotalCubes=len(allc))
+        found = {n: 0 for n in direct[r]}
+        for n in direct[r]:
+            for u, d in closure(n, reads_from).items():
+                if u not in found or found[u] > d:
+                    found[u] = d
+        if wanted is not None:
+            found = {n: d for n, d in found.items() if labels[n].lower() in wanted}
+        out[r] = found
     return out
+
+
+def report_summary(report_links, deps):
+    rs = report_sources(report_links, deps, labels=None)
+    return {r: dict(DirectCubes=sum(1 for d in v.values() if d == 0), TotalCubes=len(v)) for r, v in rs.items()}

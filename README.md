@@ -1,16 +1,17 @@
-# Cube Lineage – proof of concept
+# Cube Lineage
 
-Shows, for every source (an Analysis Services cube, a SQL Server database, or any other
-**Source Type** in your data):
+Takes the lineage tracker (rows of **Report · Cube · Source Type · Server · Database**)
+and shows, for every cube and every other source (SQL Server databases, …):
 
-- what it **reads from** (upstream), directly and through other sources
+- what it **reads from** (upstream), directly and through other cubes
 - what **reads from it** (downstream), directly and indirectly
 - which **reports** use it, and which reports would be affected if it changed
 
-…and for every report, which sources it depends on, including everything upstream.
-Every view can be filtered by Source Type.
+…and for every report, everything it depends on. Any of this can be narrowed to
+particular **Source Types**: for example, only the SQL Server databases each report
+ultimately reads, even when it reaches them through two or three cubes.
 
-There are two ways to view it, and both start from the same Excel layout:
+There are two ways to view it, and both start from the same Excel rows:
 
 | | **HTML explorer** | **SQL Server + Power BI** |
 |---|---|---|
@@ -21,38 +22,54 @@ There are two ways to view it, and both start from the same Excel layout:
 | Combine with other data (usage logs, owners…) | ❌ | ✅ |
 
 **Recommendation:** keep SQL as the source of truth and use Power BI for the governed
-numbers (counts, unused cubes, impact lists). Use the HTML explorer for the
-"click around and see the picture" experience. The explorer accepts any workbook
-with the same columns, so an export of the SQL views works too.
+numbers. Use the HTML explorer for the "click around and see the picture" experience.
 
 ---
+
+## How rows are read
+
+```
+Report       | Cube        | Source Type         | Server   | Database
+-------------+-------------+---------------------+----------+-----------
+Board Pack   | ExecSummary | Analysis Services   | SSAS-01  | Finance       Board Pack uses ExecSummary; ExecSummary reads the cube Finance
+             | Finance     | SQL Server database | SQL-01   | FinanceDW     Finance reads the SQL database FinanceDW
+             | Finance     | Analysis Services   | SSAS-01  | Sales         Finance reads the cube Sales
+Ops Extract  |             | SQL Server database | SQL-01   | SalesDW       a report with no cube reads the database directly
+Budget       | Budget      |                     |          |               a report row with only a cube is fine
+```
+
+- **Cube + Database:** the cube reads from that database. **Report + Cube:** the report uses the cube.
+- **Rows with and without a report work together.** Technical rows (no report) and report rows can
+  sit on separate sheets or the same sheet; they're combined.
+- **A Source Type that is a cube** (Analysis Services, SSAS, Tabular, OLAP, *cube*): the Database
+  value is the **name of a cube**, and it's matched to that cube **by name**. A row doesn't say which
+  server the cube itself is on. The explorer lets you change which types count as cubes;
+  in SQL it's the table `lineage.CubeTypePattern`.
+- **A blank Source Type** whose Database matches a cube name is treated as that cube.
+- **Every other source** is identified by Source Type + Server + Database, so a SQL database called
+  *Inventory* is never confused with the cube *Inventory*.
+- **Reports and cubes are separate:** a report called *Sales* is not the cube *Sales*.
+- **Names are compared ignoring case and surrounding spaces.** Repeated rows count once.
 
 ## Repo layout
 
 ```
-cube-lineage-poc/
 ├── data/
-│   ├── cube_lineage_sample.xlsx    dummy data covering every link scenario (see README sheet)
-│   └── csv/                        same rows as CSV (for SSMS "Import Flat File")
+│   ├── cube_lineage_sample.xlsx    dummy data: "Reports" and "Cubes" sheets (see its README sheet)
+│   └── csv/                        same rows as CSV
 ├── html-explorer/
 │   ├── lineage-explorer.html       ← the standalone app (works offline, no server)
 │   ├── src/explorer.html           source (libraries are inlined at build time)
 │   └── package.json                pinned library versions for rebuilding
 ├── sql/
 │   ├── 00_create_database.sql      optional: creates database CubeLineage
-│   ├── 01_schema.sql               schema, staging + core tables, cleaning function
-│   ├── 02_load_procedure.sql       lineage.usp_LoadFromStaging (clean, dedupe, full refresh)
-│   ├── 03_views.sql                lineage views (recursive walk, cycles, summary)
+│   ├── 01_schema.sql               schema, staging + model tables, cube-type patterns
+│   ├── 02_load_procedure.sql       lineage.usp_LoadFromStaging (clean, dedupe, resolve, full refresh)
+│   ├── 03_views.sql                lineage views (recursive walk, cycles, report sources, summary)
 │   ├── 04_seed_sample_data.sql     loads the dummy data without Python
 │   └── 05_verify_sample.sql        checks SQL's answers – every row should say PASS
-├── loader/
-│   ├── load_excel_to_sql.py        Excel → staging → load procedure, in one transaction
-│   ├── loader_config.json          which sheet/column holds what
-│   └── requirements.txt
-├── powerbi/
-│   ├── POWERBI_GUIDE.md            step-by-step report build
-│   ├── measures.dax
-│   └── power_query.m
+├── loader/                         Excel → SQL loader (Python) and its config
+├── powerbi/                        step-by-step report guide, DAX measures, Power Query
 ├── tools/                          sample data, reference logic, generators, HTML build
 └── tests/                          automated tests (see "What has been tested")
 ```
@@ -71,60 +88,50 @@ cube-lineage-poc/
 
 ---
 
-## Quick start A: HTML explorer (1 minute)
+## Quick start A: HTML explorer
 
-1. Put `lineage-explorer.html` and your workbook in the same folder (or anywhere).
-2. Double-click `lineage-explorer.html`. It opens in your browser.
-3. Click **Choose Excel file** (or drag the workbook onto the page) → pick
-   `data/cube_lineage_sample.xlsx`. You can also click **Try the sample data**.
-4. Check the column mapping (it guesses from the headers). Under each card it shows
-   **rows read · usable · distinct links · distinct sources**. Check that "rows read"
-   matches your sheet before you build. Then click **Build lineage**.
+1. Double-click `html-explorer/lineage-explorer.html`. It opens in your browser.
+2. Click **Choose Excel file** (or drag the workbook onto the page). **Try the sample data** loads the built-in example.
+3. You get one card per sheet. Tick the sheets that hold lineage rows and check the
+   columns it guessed. Each card shows **rows read · usable · distinct**, and how many rows have
+   a report vs. are technical rows. Check that "rows read" matches your sheet.
+4. Under **Which Source Types are cubes?**, check the ticks (it pre-ticks anything like
+   *Analysis Services*). Then click **Build lineage**.
 
-**Real-world exports are handled:**
+The column choices are remembered for that workbook layout. Everything runs in the browser;
+nothing is uploaded. A browser won't open a file by itself, so you pick it each time.
 
-- **Repeated rows:** every distinct link is counted once, whichever columns repeat.
-- **A wrong "used range" stored in the file:** some tools write e.g. `A1:E2` into an
-  export with 500 rows. Earlier versions trusted it and read only the first data row.
-  The range is now measured from the cells actually there.
-- **Title rows above the header:** the header row is detected and can be changed.
-- **Merged cells:** the value is copied into every cell of the merge.
-- **Report name only on the first row of each group:** tick *Fill empty cells from the
-  row above*. The row stats warn you when rows have no report.
-- **Sources that aren't cubes** (SQL Server databases…): map the **Source Type**
-  column and leave Cube blank on those rows; the database becomes the source.
-  A blank type is filled in from other rows naming the same source, when there's only one candidate.
+**Narrowing by Source Type.** The *Show source types* boxes (on the left, and on the Overview)
+limit the whole analysis to those types: list, counts, graph and tables. The lineage is still
+followed **through** the hidden types:
 
-A browser won't let a page read files from disk by itself, so you always pick the
-file once. The column choices are remembered for that workbook layout, so next time
-it's pick file → Build. Everything runs in the browser; nothing is uploaded.
+- Only *SQL Server database* → each report shows the databases it ultimately reads. In the graph
+  the cubes in between are hidden and the links become dashed ("through hidden types").
+- Only *Analysis Services* → the cube-to-cube picture, without the databases.
+- **Overview → Report → sources** lists every report with every source it depends on, the depth
+  and the path (e.g. *Profitability › SalesPerformance › Sales*). Export it with **Export CSV**.
 
-**Using it**
+**Other controls:** **Whole map** shows everything (the starting view for up to 150 items). Click
+a box to see its details; **double-click** it (or click a name in the details) to centre on it.
+**Reads from / Read by / Reports / Levels** control what's drawn around the selected item.
+**Expand on canvas** adds a box's neighbours without re-centring. Orange marks a circular
+reference, a dashed border an unused cube. **PNG** saves the picture.
 
-- **Whole map** shows everything (the starting view for up to 150 sources + reports).
-- The type checkboxes on the left (e.g. *Analysis Services*, *SQL Server database*)
-  show or hide each Source Type everywhere: list, graph and overview. Each type gets its own colour.
-- Pick a source or report on the left (search covers name, type, server and database).
-- Toolbar: **Reads from** / **Read by** show each side; **Reports** chooses which
-  reports appear; **Levels** limits how far it walks (1 = direct only).
-- Click a box: details on the right (direct/total counts and lists).
-  **Double-click** a box, or click a name in the details list, to centre on it.
-- **Expand on canvas** adds the selected item's direct neighbours without
-  re-centring, so you can build up a picture step by step.
-- Orange = circular reference; dashed border = unused (no reports, nothing reads it).
-- **Overview**: every cube with all counts, sortable, filterable, **Export CSV**,
-  plus data notes (duplicates removed, cycles, same cube name on several servers).
-- **PNG** downloads the current picture.
+**Messy exports are handled:** repeated rows; a wrong "used range" stored in the file (some
+tools record e.g. `A1:E2` for 500 rows, which made the first version read one row); title rows
+above the header (the header row is detected, and you can change it); merged cells; and a report
+or cube name shown only on the first row of each group (tick *Fill an empty Report / Cube from
+the row above*, only on sheets where every row belongs to a report).
 
 ## Quick start B: SQL Server
 
-In SSMS, run the scripts in order (each is safe to re-run):
+Run the scripts in order in SSMS (each is safe to re-run), inside the `CubeLineage` database:
 
 ```
 00_create_database.sql      (optional)
-01_schema.sql               ┐
-02_load_procedure.sql       ├ run these inside the CubeLineage database
-03_views.sql                ┘
+01_schema.sql
+02_load_procedure.sql
+03_views.sql
 04_seed_sample_data.sql     loads the dummy data
 05_verify_sample.sql        every row must say PASS
 ```
@@ -136,15 +143,16 @@ sqlcmd -S localhost -E -b -i sql\00_create_database.sql
 for %f in (sql\01_schema.sql sql\02_load_procedure.sql sql\03_views.sql sql\04_seed_sample_data.sql sql\05_verify_sample.sql) do sqlcmd -S localhost -d CubeLineage -E -b -i %f
 ```
 
-Already ran the first version? Just run 01–05 again. `01_schema.sql` spots the old tables
-(no Source Type) and recreates them, so reload your data afterwards.
+If you ran an earlier version, run 01–05 again: `01_schema.sql` removes the old tables and views
+and creates the new ones, so reload your data afterwards.
 
 Then try:
 
 ```sql
-SELECT * FROM lineage.vCubeSummary ORDER BY ImpactedReports DESC;
-SELECT * FROM lineage.vCubeLineage WHERE CubeID = 1 ORDER BY Direction, Depth;
-SELECT * FROM lineage.vCubeCycle;
+SELECT * FROM lineage.vNodeSummary ORDER BY ImpactedReports DESC;          -- every cube / source with counts
+SELECT ReportName, Name, ServerName, Depth                                  -- SQL databases each report depends on
+FROM lineage.vReportSource WHERE ObjectType = N'SQL Server database' ORDER BY ReportName, Depth;
+SELECT * FROM lineage.vNodeCycle;                                            -- circular references
 ```
 
 ### Loading a real workbook
@@ -157,21 +165,14 @@ python loader/load_excel_to_sql.py --excel path/to/yours.xlsx --server localhost
 #   add --user etl_user for SQL authentication (password from SQL_PASSWORD or a prompt)
 ```
 
-Point `loader/loader_config.json` at your sheet and column names. It supports:
+`loader/loader_config.json` lists the sheets to load and their column names (`""` for a column a
+sheet doesn't have). The loader uses the same rules as the HTML: it finds the header row itself,
+ignores a wrong stored used range, un-merges merged cells, and has `fill_down_report` /
+`fill_down_cube` for grouped exports.
 
-- **two-sheet**: one sheet of report→source rows (Report, Source Type, Server, Database, Cube),
-  one of cube→source rows (Type, Server, Database, Cube, Source Type, Source Server,
-  Source Database, Source Cube). This is the sample layout.
-- **flat**: one sheet with all of those columns. A row with a Report is a report link;
-  a row with a Source Database/Cube is a cube link; a row can be both.
-
-The loader uses the same rules as the HTML: it finds the header row itself, ignores a wrong
-stored used range, un-merges merged cells, and has `*_fill_down` options for grouped exports.
-Any column you don't have can be `""` in the config.
-
-No Python? Save the two sheets as CSV, then use SSMS **Import Flat File** into
-`lineage.stg_ReportCube` / `lineage.stg_CubeDependency` and run
-`EXEC lineage.usp_LoadFromStaging;`.
+No Python? Save the sheets as CSV, import them with SSMS **Import Flat File** into
+`lineage.stg_Lineage` (columns SheetName, ReportName, CubeName, SourceType, ServerName,
+DatabaseName), then run `EXEC lineage.usp_LoadFromStaging;`.
 
 ## Quick start C: Power BI
 
@@ -179,54 +180,45 @@ Follow [`powerbi/POWERBI_GUIDE.md`](powerbi/POWERBI_GUIDE.md).
 
 ---
 
-## Data model and rules
+## Data model
 
 ```
-Report 1──* ReportCube *──1 Cube 1──* CubeDependency *──1 Cube
-                                     (CubeID reads from SourceCubeID)
+Report 1──* ReportNode *──1 Node 1──* NodeDependency *──1 Node
+                                    (NodeID reads from SourceNodeID)
 ```
 
-"Cube" in the table names means any source.
+A **Node** is a cube (`NodeKind = 'Cube'`, identified by name) or another source
+(`NodeKind = 'Source'`, identified by ObjectType + ServerName + Name). `ObjectType` is the Source
+Type; cubes carry the cube label used in your data (e.g. *Analysis Services*).
 
-- **A source is Type + Server + Database + Cube.** Names alone aren't unique (the sample
-  has `Sales` on two servers), and a database can share its cube's name. Cube is
-  blank for whole-database sources such as SQL Server databases (`lineage.Cube.CubeName = ''`,
-  `ObjectName` in the views falls back to the database name).
-- **Blank Source Type:** filled in when every other mention of the same server/database/cube
-  uses one type; otherwise kept blank and shown as *(no type)*.
-- **Matching ignores case and surrounding spaces** (tabs, line breaks and
-  non-breaking spaces count as spaces). SSAS names are case-insensitive, and the
-  same rule is used in SQL (`lineage.fn_Clean`), the loader and the HTML.
-- **Duplicates are removed**, a cube "reading from itself" is ignored, and blank
-  rows are skipped.
-- **Circular references are detected, not fatal.** The walk never visits a cube
-  twice on one path, and cubes on a loop are flagged (`InCycle`, `vCubeCycle`).
-- **Depth:** 1 = direct link, 2 = through one other cube, and so on. For reports,
-  0 = used directly.
-- **Counts per cube** (`vCubeSummary`, the HTML and Power BI all agree):
-
-| Column | Meaning |
+| View | What it gives |
 |---|---|
-| DirectUpstream / TotalUpstream | cubes it reads from: direct / all levels |
-| DirectDownstream / TotalDownstream | cubes that read from it: direct / all levels |
-| DirectReports | reports that use this cube |
-| ImpactedReports | reports that use it **or any cube downstream of it** |
+| `vNodeSummary` | one row per node with all the counts below, plus status and lists |
+| `vNodeLineage` | node → related node, `Reads from` / `Read by`, with Depth (1 = direct) |
+| `vReportSource` | report → every node it depends on (Depth 0 = direct), with the node's type |
+| `vNodeCycle` | nodes on a circular reference |
+
+| Count | Meaning |
+|---|---|
+| DirectUpstream / TotalUpstream | what it reads from: direct / all levels |
+| DirectDownstream / TotalDownstream | what reads from it: direct / all levels |
+| DirectReports | reports that use it directly |
+| ImpactedReports | reports that use it **or anything downstream of it** |
 | Status | *Used by reports*, *Feeds other cubes only*, or *Unused* |
 
-- **Load = full refresh.** Each load replaces all links in one transaction; cube
-  and report IDs stay stable for names that still exist, and names that disappear
-  are removed. `lineage.LoadLog` keeps one row per load.
+Circular references are detected, not fatal: the walk never visits a node twice on one path.
+Each load is a full refresh in one transaction; IDs stay stable for names that still exist, and
+`lineage.LoadLog` keeps one row per load.
 
 ### Sample data scenarios
 
-Multiple sources per report · sources shared by reports · database name = cube name ·
-same cube name on two servers · SQL Server databases as sources (Cube blank) · a report
-reading a SQL database directly · a 5-level chain · a diamond (shared source) ·
-cross-server links · a circular reference · an unused cube · a cube used only by
-other cubes · blank types filled from other rows · dirty rows (repeats, case-only
-duplicate, stray spaces). Details are in the workbook's README sheet and `tools/sample_data.py`.
-`tests/messy_fixtures.py` also builds two export-style workbooks (690 rows, wrong used
-range, title rows, merged cells, grouped rows).
+Report rows with a cube and its source, or with only a cube · a report reading a SQL database
+directly · a report named like a cube · cubes used only by other cubes · a cube that only appears
+as a source · a SQL database named like a cube · a blank Source Type pointing at a cube · a chain
+of four cubes over a SQL database · a diamond (shared source) · a circular reference · an unused
+cube · repeated rows, a case-only duplicate and stray spaces. Details are in the workbook's README
+sheet and `tools/sample_data.py`. `tests/messy_fixtures.py` also builds export-style workbooks
+(1,440 rows on one sheet, wrong used range, title row, merged cells, grouped rows).
 
 ---
 
@@ -234,36 +226,37 @@ range, title rows, merged cells, grouped rows).
 
 | Part | How | Result |
 |---|---|---|
-| HTML explorer | `tests/test_explorer_browser.py`: real Chrome, opened from `file://`, loads the sample workbook through the file picker, checks column auto-detection, every source's numbers against the reference, both layouts, the messy and grouped exports, type filter, built-in sample, clicking/double-clicking, report focus, cycles, overview sorting, phone width, no console errors | Pass |
-| SQL lineage logic | `tests/test_sql_views_duckdb.py`: the actual view text from `03_views.sql`, auto-translated to DuckDB and run against the sample model; every count, depth, report dependency and cycle compared with the reference | Pass |
-| Loader | `tests/test_loader.py`: both layouts and both messy exports read correctly, clear error for a wrong column, SQL calls in one transaction (database replaced by a fake) | Pass |
-| T-SQL on a real SQL Server | **Not run.** No SQL Server was available where this was built, so the load procedure (including blank-type filling) hasn't been run anywhere | **Run 04 + 05 first; 05 tells you if anything differs** |
+| HTML explorer | `tests/test_explorer_browser.py`: real Chrome, opened from `file://`, loads the sample through the file picker; checks sheet/column/cube-type detection, every node's numbers and every report's dependencies against the reference, the Source Type filter (SQL only, cubes only), the messy and grouped exports, changing which types are cubes, clicking around, cycles, phone width, no console errors | Pass |
+| SQL views | `tests/test_sql_views_duckdb.py`: the actual view text from `03_views.sql`, auto-translated to DuckDB and run on the sample model; every count, report source and cycle compared with the reference | Pass |
+| Load procedure logic | `tests/test_load_logic_duckdb.py`: the procedure's statements repeated one-for-one in DuckDB on the sample staging rows; nodes, report links and dependencies compared with the reference | Pass |
+| Loader | `tests/test_loader.py`: both sample sheets and the messy exports read correctly, clear error for a wrong column, SQL calls in one transaction (database replaced by a fake) | Pass |
+| T-SQL on a real SQL Server | **Not run.** No SQL Server was available where this was built | **Run 04 + 05 first; 05 tells you if anything differs** |
 | Power BI | Guide only (see why in the guide) | Follow the guide; section 7 lists numbers to check |
-
-Run the automated tests:
 
 ```bash
 pip install openpyxl duckdb sqlglot playwright && python -m playwright install chromium
 python tests/test_sql_views_duckdb.py
+python tests/test_load_logic_duckdb.py
 python tests/test_loader.py
 python tests/test_explorer_browser.py          # add --shots out/ to save screenshots
 ```
 
 ## Changing things
 
-- **Sample data:** edit `tools/sample_data.py`, then `python tools/generate_sample.py`.
-  This regenerates the workbook, CSVs, seed script and the expected numbers in `05_verify_sample.sql`.
+- **Sample data:** edit `tools/sample_data.py`, then `python tools/generate_sample.py`. This
+  regenerates the workbook, CSVs, seed script and the expected numbers in `05_verify_sample.sql`.
 - **HTML explorer:** edit `html-explorer/src/explorer.html`, then
   `cd html-explorer && npm install && cd .. && python tools/build_explorer.py`.
+- **Which Source Types are cubes (SQL):** add LIKE patterns to `lineage.CubeTypePattern`.
 
 ## Known limits
 
-- The recursive view walks every path. That's fine for hundreds of cubes with
-  realistic depth. If you ever have thousands of densely linked cubes, have the load
-  procedure write `vCubeLineage` into a table instead of computing it on each read.
-- The HTML explorer bundles SheetJS 0.18.5, the last version on npm. It has
-  published advisories about reading crafted malicious files. That's fine for your
-  own workbooks; to update it, download 0.20.x from cdn.sheetjs.com and swap the
-  path in `tools/build_explorer.py`.
-- If a cell holds several sources (e.g. "A; B"), split it into one row per link
-  first. Both the loader and the explorer expect one link per row.
+- Cubes are matched **by name only**, because a row doesn't say which server a cube lives on.
+  If two different cubes share a name on different servers, they become one; the explorer's data
+  notes list cubes that are referenced on more than one server so you can spot this.
+- The recursive view walks every path. That's fine for hundreds of cubes with realistic depth;
+  with thousands of densely linked cubes, have the load procedure write `vNodeLineage` into a table.
+- The HTML explorer bundles SheetJS 0.18.5, the last version on npm. It has published advisories
+  about reading crafted malicious files. That's fine for your own workbooks; to update it, download
+  0.20.x from cdn.sheetjs.com and swap the path in `tools/build_explorer.py`.
+- One link per row: if a cell holds several databases (e.g. "A; B"), split it into rows first.

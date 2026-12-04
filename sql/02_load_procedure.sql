@@ -1,199 +1,169 @@
 /* =============================================================================
    02_load_procedure.sql
    lineage.usp_LoadFromStaging
-     Cleans the staging rows and does a full refresh of the core model:
-       - trims names, drops blank rows, removes repeated rows (case-insensitive)
-       - a source needs a Database or a Cube (Cube blank = whole-database source)
-       - a blank type is filled in when every other mention of the same
-         server + database + cube uses one single type
-       - adds new sources / reports, keeps existing IDs stable
-       - rebuilds both link tables
-       - removes sources / reports that no longer appear anywhere
+     Turns the raw rows in lineage.stg_Lineage into the model (full refresh):
+       - cleans names, removes repeated rows (case-insensitive)
+       - Cube + Database ........ the cube reads from that database
+       - Report + Cube .......... the report uses the cube
+       - Report, no Cube ........ the report reads the database directly
+       - a Source Type matching lineage.CubeTypePattern means the Database value
+         is a cube's NAME, so it is the same node as that cube; a blank Source
+         Type whose Database matches a known cube name is treated the same way
+       - all other sources are identified by Source Type + Server + Database
+       - keeps existing IDs, rebuilds the links, removes what's no longer mentioned
        - writes one row to lineage.LoadLog and returns it
      Runs in a single transaction: either everything loads or nothing changes.
    ============================================================================= */
 CREATE OR ALTER PROCEDURE lineage.usp_LoadFromStaging
-    @ClearStaging bit = 1   -- 1 = empty the staging tables after a successful load
+    @ClearStaging bit = 1   -- 1 = empty the staging table after a successful load
 AS
 BEGIN
     SET NOCOUNT ON;
     SET XACT_ABORT ON;
 
-    /* ---- 1. Clean report -> source rows ---- */
-    CREATE TABLE #rc
+    /* ---- 1. Clean rows (repeated rows collapse here) ---- */
+    CREATE TABLE #row
     (
-        ReportName   nvarchar(400) COLLATE Latin1_General_100_CI_AS NOT NULL,
-        ObjectType   nvarchar(100) COLLATE Latin1_General_100_CI_AS NOT NULL,
-        ServerName   nvarchar(200) COLLATE Latin1_General_100_CI_AS NOT NULL,
-        DatabaseName nvarchar(200) COLLATE Latin1_General_100_CI_AS NOT NULL,
-        CubeName     nvarchar(200) COLLATE Latin1_General_100_CI_AS NOT NULL
+        ReportName   nvarchar(400) COLLATE Latin1_General_100_CI_AS NULL,
+        CubeName     nvarchar(200) COLLATE Latin1_General_100_CI_AS NULL,
+        SourceType   nvarchar(100) COLLATE Latin1_General_100_CI_AS NULL,
+        ServerName   nvarchar(200) COLLATE Latin1_General_100_CI_AS NULL,
+        DatabaseName nvarchar(200) COLLATE Latin1_General_100_CI_AS NULL
     );
-
-    INSERT INTO #rc (ReportName, ObjectType, ServerName, DatabaseName, CubeName)
-    SELECT DISTINCT x.ReportName, ISNULL(x.ObjectType, N''), ISNULL(x.ServerName, N''),
-                    ISNULL(x.DatabaseName, N''), ISNULL(x.CubeName, N'')
-    FROM lineage.stg_ReportCube AS s
+    INSERT INTO #row (ReportName, CubeName, SourceType, ServerName, DatabaseName)
+    SELECT DISTINCT x.ReportName, x.CubeName, x.SourceType, x.ServerName, x.DatabaseName
+    FROM lineage.stg_Lineage AS s
     CROSS APPLY (SELECT ReportName   = lineage.fn_Clean(s.ReportName),
-                        ObjectType   = lineage.fn_Clean(s.SourceType),
-                        ServerName   = lineage.fn_Clean(s.CubeServer),
-                        DatabaseName = lineage.fn_Clean(s.CubeDatabase),
-                        CubeName     = lineage.fn_Clean(s.CubeName)) AS x
-    WHERE x.ReportName IS NOT NULL
-      AND (x.DatabaseName IS NOT NULL OR x.CubeName IS NOT NULL);
+                        CubeName     = lineage.fn_Clean(s.CubeName),
+                        SourceType   = lineage.fn_Clean(s.SourceType),
+                        ServerName   = lineage.fn_Clean(s.ServerName),
+                        DatabaseName = lineage.fn_Clean(s.DatabaseName)) AS x
+    WHERE x.CubeName IS NOT NULL
+       OR (x.ReportName IS NOT NULL AND x.DatabaseName IS NOT NULL);
 
-    /* ---- 2. Clean cube -> source rows ---- */
-    CREATE TABLE #dep
+    /* ---- 2. Known cube names, and the label cubes are shown with ---- */
+    CREATE TABLE #cubeName (Name nvarchar(200) COLLATE Latin1_General_100_CI_AS NOT NULL PRIMARY KEY);
+    INSERT INTO #cubeName (Name) SELECT DISTINCT CubeName FROM #row WHERE CubeName IS NOT NULL;
+
+    -- the most common cube-like Source Type in the raw rows, e.g. 'Analysis Services'
+    DECLARE @CubeLabel nvarchar(100) = ISNULL(
+        (SELECT TOP (1) x.SourceType
+         FROM lineage.stg_Lineage AS s
+         CROSS APPLY (SELECT SourceType   = lineage.fn_Clean(s.SourceType),
+                             DatabaseName = lineage.fn_Clean(s.DatabaseName)) AS x
+         WHERE x.DatabaseName IS NOT NULL
+           AND EXISTS (SELECT 1 FROM lineage.CubeTypePattern AS p WHERE x.SourceType LIKE p.Pattern)
+         GROUP BY x.SourceType
+         ORDER BY COUNT(*) DESC, x.SourceType), N'Analysis Services');
+
+    /* ---- 3. Resolve what each row's Database points at ---- */
+    CREATE TABLE #link
     (
-        ObjectType     nvarchar(100) COLLATE Latin1_General_100_CI_AS NOT NULL,
-        ServerName     nvarchar(200) COLLATE Latin1_General_100_CI_AS NOT NULL,
-        DatabaseName   nvarchar(200) COLLATE Latin1_General_100_CI_AS NOT NULL,
-        CubeName       nvarchar(200) COLLATE Latin1_General_100_CI_AS NOT NULL,
-        SourceType     nvarchar(100) COLLATE Latin1_General_100_CI_AS NOT NULL,
-        SourceServer   nvarchar(200) COLLATE Latin1_General_100_CI_AS NOT NULL,
-        SourceDatabase nvarchar(200) COLLATE Latin1_General_100_CI_AS NOT NULL,
-        SourceCube     nvarchar(200) COLLATE Latin1_General_100_CI_AS NOT NULL
+        ReportName nvarchar(400) COLLATE Latin1_General_100_CI_AS NULL,
+        CubeName   nvarchar(200) COLLATE Latin1_General_100_CI_AS NULL,
+        SrcKind    nvarchar(10)  COLLATE Latin1_General_100_CI_AS NULL,   -- NULL = row has no Database
+        SrcType    nvarchar(100) COLLATE Latin1_General_100_CI_AS NULL,
+        SrcServer  nvarchar(200) COLLATE Latin1_General_100_CI_AS NULL,
+        SrcName    nvarchar(200) COLLATE Latin1_General_100_CI_AS NULL
     );
+    INSERT INTO #link (ReportName, CubeName, SrcKind, SrcType, SrcServer, SrcName)
+    SELECT r.ReportName, r.CubeName, k.SrcKind,
+           CASE k.SrcKind WHEN N'Cube' THEN @CubeLabel ELSE ISNULL(r.SourceType, N'') END,
+           CASE k.SrcKind WHEN N'Cube' THEN N''        ELSE ISNULL(r.ServerName, N'') END,
+           r.DatabaseName
+    FROM #row AS r
+    CROSS APPLY (SELECT SrcKind = CASE
+        WHEN r.DatabaseName IS NULL THEN NULL
+        WHEN EXISTS (SELECT 1 FROM lineage.CubeTypePattern AS p WHERE r.SourceType LIKE p.Pattern) THEN N'Cube'
+        WHEN r.SourceType IS NULL AND EXISTS (SELECT 1 FROM #cubeName AS c WHERE c.Name = r.DatabaseName) THEN N'Cube'
+        ELSE N'Source' END) AS k;
 
-    INSERT INTO #dep (ObjectType, ServerName, DatabaseName, CubeName, SourceType, SourceServer, SourceDatabase, SourceCube)
-    SELECT DISTINCT ISNULL(x.ObjectType, N''), ISNULL(x.ServerName, N''), ISNULL(x.DatabaseName, N''), ISNULL(x.CubeName, N''),
-                    ISNULL(x.SourceType, N''), ISNULL(x.SourceServer, N''), ISNULL(x.SourceDatabase, N''), ISNULL(x.SourceCube, N'')
-    FROM lineage.stg_CubeDependency AS s
-    CROSS APPLY (SELECT ObjectType     = lineage.fn_Clean(s.CubeType),
-                        ServerName     = lineage.fn_Clean(s.CubeServer),
-                        DatabaseName   = lineage.fn_Clean(s.CubeDatabase),
-                        CubeName       = lineage.fn_Clean(s.CubeName),
-                        SourceType     = lineage.fn_Clean(s.SourceType),
-                        SourceServer   = lineage.fn_Clean(s.SourceServer),
-                        SourceDatabase = lineage.fn_Clean(s.SourceDatabase),
-                        SourceCube     = lineage.fn_Clean(s.SourceCube)) AS x
-    WHERE (x.DatabaseName   IS NOT NULL OR x.CubeName   IS NOT NULL)
-      AND (x.SourceDatabase IS NOT NULL OR x.SourceCube IS NOT NULL);
-
-    /* ---- 3. Fill blank types where the name is unambiguous ---- */
-    CREATE TABLE #mention
+    /* ---- 4. Every node mentioned ---- */
+    CREATE TABLE #node
     (
-        ObjectType   nvarchar(100) COLLATE Latin1_General_100_CI_AS NOT NULL,
-        ServerName   nvarchar(200) COLLATE Latin1_General_100_CI_AS NOT NULL,
-        DatabaseName nvarchar(200) COLLATE Latin1_General_100_CI_AS NOT NULL,
-        CubeName     nvarchar(200) COLLATE Latin1_General_100_CI_AS NOT NULL
+        NodeKind   nvarchar(10)  COLLATE Latin1_General_100_CI_AS NOT NULL,
+        ObjectType nvarchar(100) COLLATE Latin1_General_100_CI_AS NOT NULL,
+        ServerName nvarchar(200) COLLATE Latin1_General_100_CI_AS NOT NULL,
+        Name       nvarchar(200) COLLATE Latin1_General_100_CI_AS NOT NULL
     );
-    INSERT INTO #mention (ObjectType, ServerName, DatabaseName, CubeName)
-    SELECT ObjectType, ServerName, DatabaseName, CubeName FROM #rc  WHERE ObjectType <> N''
+    INSERT INTO #node (NodeKind, ObjectType, ServerName, Name)
+    SELECT N'Cube', @CubeLabel, N'', CubeName FROM #link WHERE CubeName IS NOT NULL
     UNION
-    SELECT ObjectType, ServerName, DatabaseName, CubeName FROM #dep WHERE ObjectType <> N''
-    UNION
-    SELECT SourceType, SourceServer, SourceDatabase, SourceCube FROM #dep WHERE SourceType <> N'';
+    SELECT SrcKind, SrcType, SrcServer, SrcName FROM #link WHERE SrcKind IS NOT NULL;
 
-    CREATE TABLE #onetype
-    (
-        ObjectType   nvarchar(100) COLLATE Latin1_General_100_CI_AS NOT NULL,
-        ServerName   nvarchar(200) COLLATE Latin1_General_100_CI_AS NOT NULL,
-        DatabaseName nvarchar(200) COLLATE Latin1_General_100_CI_AS NOT NULL,
-        CubeName     nvarchar(200) COLLATE Latin1_General_100_CI_AS NOT NULL
-    );
-    INSERT INTO #onetype (ObjectType, ServerName, DatabaseName, CubeName)
-    SELECT MIN(ObjectType), ServerName, DatabaseName, CubeName
-    FROM #mention
-    GROUP BY ServerName, DatabaseName, CubeName
-    HAVING COUNT(*) = 1;            -- #mention is already distinct, so 1 row = 1 type
-
-    UPDATE r SET ObjectType = t.ObjectType
-    FROM #rc AS r
-    JOIN #onetype AS t ON t.ServerName = r.ServerName AND t.DatabaseName = r.DatabaseName AND t.CubeName = r.CubeName
-    WHERE r.ObjectType = N'';
-
-    UPDATE d SET ObjectType = t.ObjectType
-    FROM #dep AS d
-    JOIN #onetype AS t ON t.ServerName = d.ServerName AND t.DatabaseName = d.DatabaseName AND t.CubeName = d.CubeName
-    WHERE d.ObjectType = N'';
-
-    UPDATE d SET SourceType = t.ObjectType
-    FROM #dep AS d
-    JOIN #onetype AS t ON t.ServerName = d.SourceServer AND t.DatabaseName = d.SourceDatabase AND t.CubeName = d.SourceCube
-    WHERE d.SourceType = N'';
-
-    /* ---- 4. Every distinct source mentioned anywhere ---- */
-    CREATE TABLE #cube
-    (
-        ObjectType   nvarchar(100) COLLATE Latin1_General_100_CI_AS NOT NULL,
-        ServerName   nvarchar(200) COLLATE Latin1_General_100_CI_AS NOT NULL,
-        DatabaseName nvarchar(200) COLLATE Latin1_General_100_CI_AS NOT NULL,
-        CubeName     nvarchar(200) COLLATE Latin1_General_100_CI_AS NOT NULL
-    );
-    INSERT INTO #cube (ObjectType, ServerName, DatabaseName, CubeName)
-    SELECT ObjectType, ServerName, DatabaseName, CubeName FROM #rc
-    UNION
-    SELECT ObjectType, ServerName, DatabaseName, CubeName FROM #dep
-    UNION
-    SELECT SourceType, SourceServer, SourceDatabase, SourceCube FROM #dep;
-
-    DECLARE @stgReportRows int = (SELECT COUNT(*) FROM lineage.stg_ReportCube),
-            @stgDepRows    int = (SELECT COUNT(*) FROM lineage.stg_CubeDependency);
+    DECLARE @stagingRows int = (SELECT COUNT(*) FROM lineage.stg_Lineage),
+            @usableRows  int = (SELECT COUNT(*) FROM #row);
 
     BEGIN TRY
         BEGIN TRANSACTION;
 
-        /* New sources and reports (existing ones keep their IDs) */
-        INSERT INTO lineage.Cube (ObjectType, ServerName, DatabaseName, CubeName)
-        SELECT c.ObjectType, c.ServerName, c.DatabaseName, c.CubeName
-        FROM #cube AS c
-        WHERE NOT EXISTS (SELECT 1 FROM lineage.Cube AS k
-                          WHERE k.ObjectType = c.ObjectType AND k.ServerName = c.ServerName
-                            AND k.DatabaseName = c.DatabaseName AND k.CubeName = c.CubeName);
+        -- cubes take the current label (it only changes if the data's wording changes)
+        UPDATE lineage.Node SET ObjectType = @CubeLabel WHERE NodeKind = N'Cube' AND ObjectType <> @CubeLabel;
+
+        INSERT INTO lineage.Node (NodeKind, ObjectType, ServerName, Name)
+        SELECT n.NodeKind, n.ObjectType, n.ServerName, n.Name
+        FROM #node AS n
+        WHERE NOT EXISTS (SELECT 1 FROM lineage.Node AS k
+                          WHERE k.NodeKind = n.NodeKind AND k.ObjectType = n.ObjectType
+                            AND k.ServerName = n.ServerName AND k.Name = n.Name);
 
         INSERT INTO lineage.Report (ReportName)
-        SELECT DISTINCT r.ReportName
-        FROM #rc AS r
-        WHERE NOT EXISTS (SELECT 1 FROM lineage.Report AS p WHERE p.ReportName = r.ReportName);
+        SELECT DISTINCT l.ReportName
+        FROM #link AS l
+        WHERE l.ReportName IS NOT NULL
+          AND (l.CubeName IS NOT NULL OR l.SrcKind IS NOT NULL)
+          AND NOT EXISTS (SELECT 1 FROM lineage.Report AS p WHERE p.ReportName = l.ReportName);
 
-        /* Rebuild the links */
-        DELETE FROM lineage.ReportCube;
-        DELETE FROM lineage.CubeDependency;
+        DELETE FROM lineage.ReportNode;
+        DELETE FROM lineage.NodeDependency;
 
-        INSERT INTO lineage.ReportCube (ReportID, CubeID)
-        SELECT DISTINCT p.ReportID, k.CubeID
-        FROM #rc AS r
-        JOIN lineage.Report AS p ON p.ReportName = r.ReportName
-        JOIN lineage.Cube   AS k ON k.ObjectType = r.ObjectType AND k.ServerName = r.ServerName
-                                AND k.DatabaseName = r.DatabaseName AND k.CubeName = r.CubeName;
+        /* report uses cube */
+        INSERT INTO lineage.ReportNode (ReportID, NodeID)
+        SELECT DISTINCT p.ReportID, k.NodeID
+        FROM #link AS l
+        JOIN lineage.Report AS p ON p.ReportName = l.ReportName
+        JOIN lineage.Node   AS k ON k.NodeKind = N'Cube' AND k.Name = l.CubeName
+        WHERE l.CubeName IS NOT NULL
+        UNION
+        /* report with no cube reads the source directly */
+        SELECT p.ReportID, k.NodeID
+        FROM #link AS l
+        JOIN lineage.Report AS p ON p.ReportName = l.ReportName
+        JOIN lineage.Node   AS k ON k.NodeKind = l.SrcKind AND k.ObjectType = l.SrcType
+                                AND k.ServerName = l.SrcServer AND k.Name = l.SrcName
+        WHERE l.CubeName IS NULL AND l.SrcKind IS NOT NULL;
 
-        INSERT INTO lineage.CubeDependency (CubeID, SourceCubeID)
-        SELECT DISTINCT k.CubeID, src.CubeID
-        FROM #dep AS d
-        JOIN lineage.Cube AS k   ON k.ObjectType = d.ObjectType AND k.ServerName = d.ServerName
-                                AND k.DatabaseName = d.DatabaseName AND k.CubeName = d.CubeName
-        JOIN lineage.Cube AS src ON src.ObjectType = d.SourceType AND src.ServerName = d.SourceServer
-                                AND src.DatabaseName = d.SourceDatabase AND src.CubeName = d.SourceCube
-        WHERE k.CubeID <> src.CubeID;                 -- something reading from itself is ignored
+        /* cube reads from source */
+        INSERT INTO lineage.NodeDependency (NodeID, SourceNodeID)
+        SELECT DISTINCT c.NodeID, s.NodeID
+        FROM #link AS l
+        JOIN lineage.Node AS c ON c.NodeKind = N'Cube' AND c.Name = l.CubeName
+        JOIN lineage.Node AS s ON s.NodeKind = l.SrcKind AND s.ObjectType = l.SrcType
+                              AND s.ServerName = l.SrcServer AND s.Name = l.SrcName
+        WHERE l.CubeName IS NOT NULL
+          AND c.NodeID <> s.NodeID;                     -- a cube reading from itself is ignored
 
-        /* Remove sources and reports that are no longer mentioned */
+        /* remove what is no longer mentioned */
         DELETE k
-        FROM lineage.Cube AS k
-        WHERE NOT EXISTS (SELECT 1 FROM lineage.ReportCube     AS rc WHERE rc.CubeID = k.CubeID)
-          AND NOT EXISTS (SELECT 1 FROM lineage.CubeDependency AS d  WHERE d.CubeID = k.CubeID)
-          AND NOT EXISTS (SELECT 1 FROM lineage.CubeDependency AS d  WHERE d.SourceCubeID = k.CubeID)
-          AND NOT EXISTS (SELECT 1 FROM #cube AS c
-                          WHERE c.ObjectType = k.ObjectType AND c.ServerName = k.ServerName
-                            AND c.DatabaseName = k.DatabaseName AND c.CubeName = k.CubeName);
+        FROM lineage.Node AS k
+        WHERE NOT EXISTS (SELECT 1 FROM #node AS n
+                          WHERE n.NodeKind = k.NodeKind AND n.ObjectType = k.ObjectType
+                            AND n.ServerName = k.ServerName AND n.Name = k.Name);
 
         DELETE p
         FROM lineage.Report AS p
-        WHERE NOT EXISTS (SELECT 1 FROM lineage.ReportCube AS rc WHERE rc.ReportID = p.ReportID);
+        WHERE NOT EXISTS (SELECT 1 FROM lineage.ReportNode AS rn WHERE rn.ReportID = p.ReportID);
 
-        INSERT INTO lineage.LoadLog
-            (StagingReportRows, StagingDependencyRows, Reports, Cubes, ReportCubeLinks, CubeDependencyLinks)
-        SELECT @stgReportRows,
-               @stgDepRows,
+        INSERT INTO lineage.LoadLog (StagingRows, UsableRows, Reports, Nodes, ReportLinks, Dependencies, CubeLabel)
+        SELECT @stagingRows, @usableRows,
                (SELECT COUNT(*) FROM lineage.Report),
-               (SELECT COUNT(*) FROM lineage.Cube),
-               (SELECT COUNT(*) FROM lineage.ReportCube),
-               (SELECT COUNT(*) FROM lineage.CubeDependency);
+               (SELECT COUNT(*) FROM lineage.Node),
+               (SELECT COUNT(*) FROM lineage.ReportNode),
+               (SELECT COUNT(*) FROM lineage.NodeDependency),
+               @CubeLabel;
 
         IF @ClearStaging = 1
-        BEGIN
-            DELETE FROM lineage.stg_ReportCube;
-            DELETE FROM lineage.stg_CubeDependency;
-        END;
+            DELETE FROM lineage.stg_Lineage;
 
         COMMIT TRANSACTION;
     END TRY
@@ -202,8 +172,7 @@ BEGIN
         THROW;
     END CATCH;
 
-    SELECT TOP (1) LoadID, LoadedAt, StagingReportRows, StagingDependencyRows,
-                   Reports, Cubes, ReportCubeLinks, CubeDependencyLinks
+    SELECT TOP (1) LoadID, LoadedAt, StagingRows, UsableRows, Reports, Nodes, ReportLinks, Dependencies, CubeLabel
     FROM lineage.LoadLog
     ORDER BY LoadID DESC;
 END;
