@@ -111,11 +111,42 @@ followed **through** the hidden types:
 - **Overview → Report → sources** lists every report with every source it depends on, the depth
   and the path (e.g. *Profitability › SalesPerformance › Sales*). Export it with **Export CSV**.
 
-**Other controls:** **Whole map** shows everything (the starting view for up to 150 items). Click
-a box to see its details; **double-click** it (or click a name in the details) to centre on it.
-**Reads from / Read by / Reports / Levels** control what's drawn around the selected item.
-**Expand on canvas** adds a box's neighbours without re-centring. Orange marks a circular
-reference, a dashed border an unused cube. **PNG** saves the picture.
+**Two layouts** (the *Layout* box in the toolbar):
+
+- **Flow (left → right):** data flows from the databases on the left, through the cubes, to the reports on the right.
+- **Levels (top → down):** reports on the top row. Every other box sits one level below the highest
+  thing that reads from it: *Level 1* is read only by reports (or by nothing, e.g. an unused cube),
+  *Level 2* is read by something on level 1, and so on, so the sources everything is built on end up
+  at the bottom. Every arrow points **up**, and each level depends only on the levels below it.
+  Cubes that read from each other share a level inside a dashed **Circular reference** box.
+  Long levels wrap onto extra lines.
+
+**See the impact of a change:** click a box. Everything that would be affected if it changed
+(what reads from it, all the way up to the reports) turns **red**; what it's built on turns
+**blue**; the rest fades. The details panel says it in words: *"If Sales changes, it affects
+7 cubes/sources that read from it and 9 reports."*
+
+**Read an arrow:** click any arrow and the panel explains it in plain words, e.g. *"Sales reads
+from SalesDW. Data is read from SalesDW into Sales, in the direction of the arrow. If SalesDW
+changes, Sales is affected, and through it 7 more cubes/sources and 9 reports."* It also shows the
+path when the arrow passes through hidden types, and **which workbook rows** created the link
+(e.g. *"Cubes" row 2; "Reports" rows 2, 4, 5*), so you can check it at the source.
+
+**Other controls:** **Whole map** shows everything (the starting view for up to 150 items).
+**Double-click** a box (or click a name in the details) to centre on it. **Reads from / Read by /
+Reports / Levels** control what's drawn around the selected item. **Expand on canvas** adds a box's
+neighbours without re-centring. Orange marks a circular reference, a dashed border an unused cube.
+**PNG** saves the picture.
+
+**Save and share a snapshot.** **Save snapshot** downloads one HTML file containing the explorer
+*and* the data, with a name, notes and the date. Open it in any browser and it shows that data
+straight away, as it was on that date, with the same layout and type filter, and no Excel file is
+needed. Send it to someone, or keep a dated copy per review. A snapshot can be saved again
+(e.g. with a different filter). To see newer data, open the workbook again.
+
+**Reopen the last workbook.** The explorer also keeps the last workbook you loaded in this browser
+(as long as it fits in browser storage), and offers **Reopen …** on the start screen. That copy is
+only in your browser; use a snapshot to share.
 
 **Messy exports are handled:** repeated rows; a wrong "used range" stored in the file (some
 tools record e.g. `A1:E2` for 500 rows, which made the first version read one row); title rows
@@ -226,7 +257,7 @@ sheet and `tools/sample_data.py`. `tests/messy_fixtures.py` also builds export-s
 
 | Part | How | Result |
 |---|---|---|
-| HTML explorer | `tests/test_explorer_browser.py`: real Chrome, opened from `file://`, loads the sample through the file picker; checks sheet/column/cube-type detection, every node's numbers and every report's dependencies against the reference, the Source Type filter (SQL only, cubes only), the messy and grouped exports, changing which types are cubes, clicking around, cycles, phone width, no console errors | Pass |
+| HTML explorer | `tests/test_explorer_browser.py`: real Chrome, opened from `file://`, loads the sample through the file picker; checks sheet/column/cube-type detection, every node's numbers and every report's dependencies against the reference, the Source Type filter (SQL only, cubes only), the messy and grouped exports, changing which types are cubes, the Levels layout (every arrow points up, unused cube on level 1, cycle boxed), impact highlighting, arrow details (wording, impact, workbook rows, hidden paths), saving a snapshot and opening it with no workbook (twice over), reopening the last workbook, cycles, phone width, no console errors | Pass |
 | SQL views | `tests/test_sql_views_duckdb.py`: the actual view text from `03_views.sql`, auto-translated to DuckDB and run on the sample model; every count, report source and cycle compared with the reference | Pass |
 | Load procedure logic | `tests/test_load_logic_duckdb.py`: the procedure's statements repeated one-for-one in DuckDB on the sample staging rows; nodes, report links and dependencies compared with the reference | Pass |
 | Loader | `tests/test_loader.py`: both sample sheets and the messy exports read correctly, clear error for a wrong column, SQL calls in one transaction (database replaced by a fake) | Pass |
