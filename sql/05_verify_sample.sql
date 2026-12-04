@@ -13,22 +13,24 @@ DECLARE @expectedNode TABLE
     DirectReports int, ImpactedReports int, InCycle int
 );
 INSERT INTO @expectedNode VALUES
-    (N'Cube', N'Analysis Services', N'', N'Budget', 1, 1, 1, 2, 1, 4, 0),
+    (N'Cube', N'Analysis Services', N'', N'Budget', 2, 2, 1, 2, 2, 5, 0),
     (N'Cube', N'Analysis Services', N'', N'Customer', 1, 1, 1, 3, 1, 5, 0),
     (N'Cube', N'Analysis Services', N'', N'DemandForecast', 2, 7, 1, 1, 1, 1, 1),
-    (N'Cube', N'Analysis Services', N'', N'ExecutiveSummary', 3, 16, 0, 0, 2, 2, 0),
+    (N'Cube', N'Analysis Services', N'', N'ExecutiveSummary', 3, 17, 0, 0, 2, 2, 0),
     (N'Cube', N'Analysis Services', N'', N'ForecastAdjustments', 1, 7, 1, 1, 0, 1, 1),
     (N'Cube', N'Analysis Services', N'', N'GeneralLedger', 1, 1, 1, 2, 2, 4, 0),
     (N'Cube', N'Analysis Services', N'', N'Headcount', 1, 1, 1, 1, 1, 3, 0),
     (N'Cube', N'Analysis Services', N'', N'Inventory', 1, 1, 1, 4, 1, 4, 0),
     (N'Cube', N'Analysis Services', N'', N'Logistics', 0, 0, 1, 4, 0, 4, 0),
-    (N'Cube', N'Analysis Services', N'', N'Profitability', 3, 9, 1, 1, 2, 3, 0),
+    (N'Cube', N'Analysis Services', N'', N'Profitability', 3, 10, 1, 1, 2, 3, 0),
     (N'Cube', N'Analysis Services', N'', N'Returns', 1, 1, 1, 3, 1, 6, 0),
     (N'Cube', N'Analysis Services', N'', N'Sales', 1, 1, 3, 7, 2, 9, 0),
     (N'Cube', N'Analysis Services', N'', N'Sales_Staging_OLD', 1, 2, 0, 0, 0, 0, 0),
     (N'Cube', N'Analysis Services', N'', N'SalesPerformance', 3, 5, 1, 2, 3, 5, 0),
     (N'Cube', N'Analysis Services', N'', N'StockCover', 3, 5, 2, 3, 1, 4, 0),
-    (N'Source', N'SQL Server database', N'FIN-SQL-01', N'FinanceDW', 0, 0, 2, 4, 0, 4, 0),
+    (N'Group', N'File', N'', N'File', 0, 0, 1, 3, 1, 5, 0),
+    (N'Group', N'SharePoint list', N'', N'SharePoint list', 0, 0, 0, 0, 1, 1, 0),
+    (N'Source', N'SQL Server database', N'FIN-SQL-01', N'FinanceDW', 0, 0, 2, 4, 0, 5, 0),
     (N'Source', N'SQL Server database', N'SQL-PROD-01', N'HRDB', 0, 0, 1, 2, 0, 3, 0),
     (N'Source', N'SQL Server database', N'SQL-PROD-01', N'Inventory', 0, 0, 1, 5, 0, 4, 0),
     (N'Source', N'SQL Server database', N'SQL-PROD-01', N'SalesDW', 0, 0, 2, 9, 1, 10, 0),
@@ -37,30 +39,31 @@ INSERT INTO @expectedNode VALUES
 DECLARE @expectedReport TABLE (ReportName nvarchar(400) COLLATE Latin1_General_100_CI_AS,
                                DirectNodes int, TotalNodes int, SqlSources int);
 INSERT INTO @expectedReport VALUES
-    (N'Board Pack', 1, 17, 5),
-    (N'Budget vs Actual', 2, 3, 1),
+    (N'Board Pack', 1, 18, 5),
+    (N'Budget vs Actual', 2, 4, 1),
     (N'Customer 360', 2, 6, 2),
     (N'Daily Sales Dashboard', 2, 3, 1),
     (N'Demand Planning', 1, 8, 2),
-    (N'Executive KPI Scorecard', 3, 17, 5),
+    (N'Executive KPI Scorecard', 3, 18, 5),
+    (N'Finance Pack', 2, 3, 1),
     (N'HR Headcount Report', 1, 2, 1),
-    (N'Monthly P&L', 2, 10, 3),
-    (N'Ops Daily Extract', 1, 1, 1),
+    (N'Monthly P&L', 2, 11, 3),
+    (N'Ops Daily Extract', 2, 2, 1),
     (N'Regional Sales Review', 1, 6, 2),
     (N'Sales', 1, 2, 1),
     (N'Stock Cover Report', 2, 6, 2);
 
 /* 1. Overall counts */
 SELECT  CheckName = N'Row counts',
-        Expected  = N'nodes=20, reports=12, report links=19, dependencies=23',
+        Expected  = N'nodes=22, reports=13, report links=22, dependencies=24',
         Actual    = CONCAT(N'nodes=', (SELECT COUNT(*) FROM lineage.Node),
                            N', reports=', (SELECT COUNT(*) FROM lineage.Report),
                            N', report links=', (SELECT COUNT(*) FROM lineage.ReportNode),
                            N', dependencies=', (SELECT COUNT(*) FROM lineage.NodeDependency)),
-        Result    = CASE WHEN (SELECT COUNT(*) FROM lineage.Node) = 20
-                          AND (SELECT COUNT(*) FROM lineage.Report) = 12
-                          AND (SELECT COUNT(*) FROM lineage.ReportNode) = 19
-                          AND (SELECT COUNT(*) FROM lineage.NodeDependency) = 23
+        Result    = CASE WHEN (SELECT COUNT(*) FROM lineage.Node) = 22
+                          AND (SELECT COUNT(*) FROM lineage.Report) = 13
+                          AND (SELECT COUNT(*) FROM lineage.ReportNode) = 22
+                          AND (SELECT COUNT(*) FROM lineage.NodeDependency) = 24
                          THEN N'PASS' ELSE N'FAIL' END;
 
 /* 2. Per-node counts (vNodeSummary) */

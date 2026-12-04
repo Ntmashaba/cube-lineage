@@ -58,7 +58,8 @@ def main():
     key_of = {i: k for k, i in node_id.items()}
     report_id = {r: i for i, r in enumerate(sorted({r for r, _ in links}), start=1)}
     con.executemany("INSERT INTO lineage.Node VALUES (?,?,?,?,?)",
-                    [(i, "Cube" if k[0] == "cube" else "Source", labels[k], k[2], k[3]) for k, i in node_id.items()])
+                    [(i, {"cube": "Cube", "group": "Group"}.get(k[0], "Source"), labels[k], k[2], k[3] or labels[k])
+                     for k, i in node_id.items()])
     con.executemany("INSERT INTO lineage.Report VALUES (?,?)", [(i, r) for r, i in report_id.items()])
     con.executemany("INSERT INTO lineage.ReportNode VALUES (?,?)", [(report_id[r], node_id[n]) for r, n in links])
     con.executemany("INSERT INTO lineage.NodeDependency VALUES (?,?)", [(node_id[c], node_id[s]) for c, s in deps])

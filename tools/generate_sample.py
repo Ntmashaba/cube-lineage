@@ -35,7 +35,9 @@ README_LINES = [
     ("Read a row as: <Cube> reads from <Database> on <Server>, which is a <Source Type>.", False),
     ("If Report is filled in, <Report> also uses <Cube>.", False),
     ("If Source Type is Analysis Services, Database is the name of another cube (matched by name).", False),
-    ("A report with no Cube reads the database directly. A report with no Database just uses the cube.", False),
+    ("A report with no Cube reads the database directly.", False),
+    ("No Database: the source is the Source Type itself, grouped (all such 'File' rows -> one 'File' source).", False),
+    ("Except: a Cube with an Analysis Services Source Type and no Database just means the report uses the cube.", False),
     ("", False),
     ("Sheet Reports", True),
     ("Rows that name a report: some carry the cube's source too, some only the cube.", False),
@@ -57,6 +59,10 @@ README_LINES = [
     ("Circular reference: DemandForecast and ForecastAdjustments read from each other", False),
     ("Unused cube (no reports, nothing reads it): Sales_Staging_OLD", False),
     ("Dirty input: repeated rows, a case-only duplicate, stray spaces in ' Monthly P&L '", False),
+    ("No Database, grouped by Source Type: Finance Pack reads 'File' (FS-01, FS-02); Budget reads 'File'", False),
+    ("No server and no database: Ops Daily Extract reads 'SharePoint list'", False),
+    ("Cube type with no Database: Regional Sales Review / SalesPerformance just uses the cube", False),
+    ("Nothing to link (no Cube, no Report): last row of the Reports sheet, skipped and reported", False),
 ]
 
 HEADER_FILL = PatternFill("solid", fgColor="1F4E78")
@@ -133,6 +139,8 @@ def display_names(nodes):
     for _, c, t, s, d in ROWS:
         if ref.low(c):
             names.setdefault(ref.cube_key(c), ref.clean(c))
+        if not ref.low(d) and ref.low(t) and not (ref.low(c) and ref.is_cube_type(t)):
+            names.setdefault(("group", ref.low(t), "", ""), ref.clean(t))
         if ref.low(d):
             if ref.is_cube_type(t) or (not ref.low(t) and ref.low(d) in cube_names):
                 names.setdefault(ref.cube_key(d), ref.clean(d))
@@ -143,6 +151,8 @@ def display_names(nodes):
         v = names[n]
         if n[0] == "cube":
             out[n] = ("Cube", labels[n], "", v)
+        elif n[0] == "group":
+            out[n] = ("Group", labels[n], "", v)
         else:
             out[n] = ("Source", labels[n], v[0], v[1])
     return out

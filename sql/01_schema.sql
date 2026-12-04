@@ -16,6 +16,8 @@
      - a Cube   : identified by its name (NodeKind = 'Cube', ServerName = '')
      - a Source : anything else, identified by type + server + database
                   (NodeKind = 'Source', Name = the database)
+     - a Group  : rows with no Database, grouped under their Source Type
+                  (NodeKind = 'Group', ObjectType = Name = the Source Type, ServerName = '')
    A source whose Source Type matches lineage.CubeTypePattern (Analysis
    Services, SSAS, Tabular...) IS a cube: its Database value is the cube's name.
 
@@ -95,7 +97,7 @@ CREATE TABLE lineage.Node
 (
     NodeID     int IDENTITY(1,1) NOT NULL CONSTRAINT PK_Node PRIMARY KEY,
     NodeKind   nvarchar(10)  COLLATE Latin1_General_100_CI_AS NOT NULL
-               CONSTRAINT CK_Node_Kind CHECK (NodeKind IN (N'Cube', N'Source')),
+               CONSTRAINT CK_Node_Kind CHECK (NodeKind IN (N'Cube', N'Source', N'Group')),
     ObjectType nvarchar(100) COLLATE Latin1_General_100_CI_AS NOT NULL,   -- '' when unknown
     ServerName nvarchar(200) COLLATE Latin1_General_100_CI_AS NOT NULL,   -- '' for cubes / unknown
     Name       nvarchar(200) COLLATE Latin1_General_100_CI_AS NOT NULL,   -- cube name, or database name
@@ -106,6 +108,16 @@ GO
 -- All cubes share ObjectType (the cube label) and ServerName '', so UQ_Node_Identity also
 -- makes a cube unique by name. (A filtered unique index would say this more directly, but it
 -- needs QUOTED_IDENTIFIER ON in every session that writes, which sqlcmd doesn't set by default.)
+
+-- databases created by an earlier version: allow the 'Group' kind
+IF EXISTS (SELECT 1 FROM sys.check_constraints
+           WHERE name = N'CK_Node_Kind' AND parent_object_id = OBJECT_ID(N'lineage.Node')
+             AND definition NOT LIKE N'%Group%')
+BEGIN
+    ALTER TABLE lineage.Node DROP CONSTRAINT CK_Node_Kind;
+    ALTER TABLE lineage.Node ADD CONSTRAINT CK_Node_Kind CHECK (NodeKind IN (N'Cube', N'Source', N'Group'));
+END;
+GO
 
 IF OBJECT_ID(N'lineage.Report', N'U') IS NULL
 CREATE TABLE lineage.Report

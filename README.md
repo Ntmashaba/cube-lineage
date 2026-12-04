@@ -35,7 +35,8 @@ Board Pack   | ExecSummary | Analysis Services   | SSAS-01  | Finance       Boar
              | Finance     | SQL Server database | SQL-01   | FinanceDW     Finance reads the SQL database FinanceDW
              | Finance     | Analysis Services   | SSAS-01  | Sales         Finance reads the cube Sales
 Ops Extract  |             | SQL Server database | SQL-01   | SalesDW       a report with no cube reads the database directly
-Budget       | Budget      |                     |          |               a report row with only a cube is fine
+Budget       | Budget      | Analysis Services   | SSAS-01  |               cube type, no database: just "Budget uses the cube Budget"
+Finance Pack |             | File                | FS-01    |               no database: Finance Pack reads the grouped source "File"
 ```
 
 - **Cube + Database:** the cube reads from that database. **Report + Cube:** the report uses the cube.
@@ -48,6 +49,13 @@ Budget       | Budget      |                     |          |               a re
 - **A blank Source Type** whose Database matches a cube name is treated as that cube.
 - **Every other source** is identified by Source Type + Server + Database, so a SQL database called
   *Inventory* is never confused with the cube *Inventory*.
+- **No Database on the row:** the source is the **Source Type itself**, grouped. Every *File* row
+  with no database points at one *File* source, every *SharePoint list* row at one *SharePoint list*
+  source, and so on, with the servers listed as details. So a report that reads a file is never lost.
+  The one exception: a row with a Cube whose Source Type is a cube type and no Database just says the
+  report uses that cube.
+- **Only rows with nothing to link are skipped:** no Cube, and no Report with a Source Type or
+  Database. The Overview's data notes list them by sheet and row number.
 - **Reports and cubes are separate:** a report called *Sales* is not the cube *Sales*.
 - **Names are compared ignoring case and surrounding spaces.** Repeated rows count once.
 
@@ -111,11 +119,42 @@ followed **through** the hidden types:
 - **Overview → Report → sources** lists every report with every source it depends on, the depth
   and the path (e.g. *Profitability › SalesPerformance › Sales*). Export it with **Export CSV**.
 
-**Other controls:** **Whole map** shows everything (the starting view for up to 150 items). Click
-a box to see its details; **double-click** it (or click a name in the details) to centre on it.
-**Reads from / Read by / Reports / Levels** control what's drawn around the selected item.
-**Expand on canvas** adds a box's neighbours without re-centring. Orange marks a circular
-reference, a dashed border an unused cube. **PNG** saves the picture.
+**Two layouts** (the *Layout* box in the toolbar):
+
+- **Flow (left → right):** data flows from the databases on the left, through the cubes, to the reports on the right.
+- **Levels (top → down):** reports on the top row. Every other box sits one level below the highest
+  thing that reads from it: *Level 1* is read only by reports (or by nothing, e.g. an unused cube),
+  *Level 2* is read by something on level 1, and so on, so the sources everything is built on end up
+  at the bottom. Every arrow points **up**, and each level depends only on the levels below it.
+  Cubes that read from each other share a level inside a dashed **Circular reference** box.
+  Long levels wrap onto extra lines.
+
+**See the impact of a change:** click a box. Everything that would be affected if it changed
+(what reads from it, all the way up to the reports) turns **red**; what it's built on turns
+**blue**; the rest fades. The details panel says it in words: *"If Sales changes, it affects
+7 cubes/sources that read from it and 9 reports."*
+
+**Read an arrow:** click any arrow and the panel explains it in plain words, e.g. *"Sales reads
+from SalesDW. Data is read from SalesDW into Sales, in the direction of the arrow. If SalesDW
+changes, Sales is affected, and through it 7 more cubes/sources and 9 reports."* It also shows the
+path when the arrow passes through hidden types, and **which workbook rows** created the link
+(e.g. *"Cubes" row 2; "Reports" rows 2, 4, 5*), so you can check it at the source.
+
+**Other controls:** **Whole map** shows everything (the starting view for up to 150 items).
+**Double-click** a box (or click a name in the details) to centre on it. **Reads from / Read by /
+Reports / Levels** control what's drawn around the selected item. **Expand on canvas** adds a box's
+neighbours without re-centring. Orange marks a circular reference, a dashed border an unused cube.
+**PNG** saves the picture.
+
+**Save and share a snapshot.** **Save snapshot** downloads one HTML file containing the explorer
+*and* the data, with a name, notes and the date. Open it in any browser and it shows that data
+straight away, as it was on that date, with the same layout and type filter, and no Excel file is
+needed. Send it to someone, or keep a dated copy per review. A snapshot can be saved again
+(e.g. with a different filter). To see newer data, open the workbook again.
+
+**Reopen the last workbook.** The explorer also keeps the last workbook you loaded in this browser
+(as long as it fits in browser storage), and offers **Reopen …** on the start screen. That copy is
+only in your browser; use a snapshot to share.
 
 **Messy exports are handled:** repeated rows; a wrong "used range" stored in the file (some
 tools record e.g. `A1:E2` for 500 rows, which made the first version read one row); title rows
@@ -187,8 +226,9 @@ Report 1──* ReportNode *──1 Node 1──* NodeDependency *──1 Node
                                     (NodeID reads from SourceNodeID)
 ```
 
-A **Node** is a cube (`NodeKind = 'Cube'`, identified by name) or another source
-(`NodeKind = 'Source'`, identified by ObjectType + ServerName + Name). `ObjectType` is the Source
+A **Node** is a cube (`NodeKind = 'Cube'`, identified by name), another source
+(`NodeKind = 'Source'`, identified by ObjectType + ServerName + Name), or a grouped source type for
+rows with no Database (`NodeKind = 'Group'`, Name = ObjectType = the Source Type). `ObjectType` is the Source
 Type; cubes carry the cube label used in your data (e.g. *Analysis Services*).
 
 | View | What it gives |
@@ -216,7 +256,8 @@ Report rows with a cube and its source, or with only a cube · a report reading 
 directly · a report named like a cube · cubes used only by other cubes · a cube that only appears
 as a source · a SQL database named like a cube · a blank Source Type pointing at a cube · a chain
 of four cubes over a SQL database · a diamond (shared source) · a circular reference · an unused
-cube · repeated rows, a case-only duplicate and stray spaces. Details are in the workbook's README
+cube · File and SharePoint sources with no database (grouped by Source Type) · a cube-type row with
+no database · a row with nothing to link · repeated rows, a case-only duplicate and stray spaces. Details are in the workbook's README
 sheet and `tools/sample_data.py`. `tests/messy_fixtures.py` also builds export-style workbooks
 (1,440 rows on one sheet, wrong used range, title row, merged cells, grouped rows).
 
@@ -226,7 +267,7 @@ sheet and `tools/sample_data.py`. `tests/messy_fixtures.py` also builds export-s
 
 | Part | How | Result |
 |---|---|---|
-| HTML explorer | `tests/test_explorer_browser.py`: real Chrome, opened from `file://`, loads the sample through the file picker; checks sheet/column/cube-type detection, every node's numbers and every report's dependencies against the reference, the Source Type filter (SQL only, cubes only), the messy and grouped exports, changing which types are cubes, clicking around, cycles, phone width, no console errors | Pass |
+| HTML explorer | `tests/test_explorer_browser.py`: real Chrome, opened from `file://`, loads the sample through the file picker; checks sheet/column/cube-type detection, every node's numbers and every report's dependencies against the reference, the Source Type filter (SQL only, cubes only), the messy and grouped exports, changing which types are cubes, the Levels layout (every arrow points up, unused cube on level 1, cycle boxed), impact highlighting, arrow details (wording, impact, workbook rows, hidden paths), saving a snapshot and opening it with no workbook (twice over), reopening the last workbook, cycles, phone width, no console errors | Pass |
 | SQL views | `tests/test_sql_views_duckdb.py`: the actual view text from `03_views.sql`, auto-translated to DuckDB and run on the sample model; every count, report source and cycle compared with the reference | Pass |
 | Load procedure logic | `tests/test_load_logic_duckdb.py`: the procedure's statements repeated one-for-one in DuckDB on the sample staging rows; nodes, report links and dependencies compared with the reference | Pass |
 | Loader | `tests/test_loader.py`: both sample sheets and the messy exports read correctly, clear error for a wrong column, SQL calls in one transaction (database replaced by a fake) | Pass |

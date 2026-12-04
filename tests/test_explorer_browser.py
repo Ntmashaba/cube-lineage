@@ -23,7 +23,7 @@ sys.path.insert(0, os.path.join(ROOT, "tools"))
 sys.path.insert(0, HERE)
 import lineage_reference as ref  # noqa: E402
 from messy_fixtures import make_messy_workbooks  # noqa: E402
-from sample_data import ROWS  # noqa: E402
+from sample_data import REPORT_ROWS, ROWS  # noqa: E402
 
 HTML = os.path.join(ROOT, "html-explorer", "lineage-explorer.html")
 XLSX = os.path.join(ROOT, "data", "cube_lineage_sample.xlsx")
@@ -78,8 +78,116 @@ def open_and_build(browser, path, errors, viewport=(1500, 900), before_build=Non
     return page
 
 
+def only_types(page, keys, box="#typeChips"):
+    """Show exactly these source types (lower-case type keys)."""
+    page.click("#btnAllTypes" if box == "#typeChips" else "#btnAllTypes2")
+    for t in page.eval_on_selector_all(f"{box} input", "els => els.map(e => e.dataset.type)"):
+        if t not in keys:
+            page.uncheck(f'{box} input[data-type="{t}"]')
+
+
 def cy_count(page, sel):
     return page.evaluate(f"window.__lineage.state.cy.elements('{sel}').length")
+
+
+def test_levels_links_snapshots(browser, errors, shot):
+    import tempfile
+    ctx = browser.new_context(viewport={"width": 1500, "height": 900}, accept_downloads=True)
+    page = ctx.new_page()
+    page.on("pageerror", lambda e: errors.append(f"pageerror: {e}"))
+    page.on("console", lambda m: errors.append(f"console.{m.type}: {m.text}") if m.type in ("error", "warning") else None)
+    page.goto("file://" + HTML)
+    page.set_input_files("#fileInput", XLSX)
+    page.wait_for_selector("#mapping:not(.hidden)")
+    page.click("#btnBuild")
+    page.wait_for_selector("#explorer:not(.hidden)")
+
+    # Levels: every arrow points up (source lower than what reads it), except inside a circular reference
+    page.select_option("#optLayout", "levels")
+    page.wait_for_timeout(300)
+    bad = page.evaluate("""() => { const cy = window.__lineage.state.cy, out = [];
+        cy.edges().forEach(e => { const s = e.source(), t = e.target();
+          const same = s.parent().nonempty() && s.parent().id() === t.parent().id();
+          if (!same && !(s.position('y') > t.position('y'))) out.push(e.id()); }); return out; }""")
+    assert not bad, f"arrows not pointing up: {bad}"
+    ys = page.evaluate("window.__lineage.levels()")
+    by_name = {}
+    for nid_, y in ys.items():
+        by_name[nid_.split(SEP)[-1]] = y
+    reports_y = max(y for k, y in ys.items() if k.startswith("r:"))
+    cubes_y = min(y for k, y in ys.items() if k.startswith("c:"))
+    assert reports_y < cubes_y, (reports_y, cubes_y)
+    assert by_name["sales_staging_old"] == by_name["executivesummary"], "unused cube should sit on level 1"
+    assert by_name["salesdw"] > by_name["sales"] > by_name["salesperformance"] > by_name["profitability"] > by_name["executivesummary"]
+    groups = page.evaluate("window.__lineage.state.cy.nodes('.cyclegroup').map(g => g.children().length)")
+    assert groups == [2], groups
+    assert by_name["demandforecast"] == by_name["forecastadjustments"]
+    print("  levels layout: reports on top, base sources at the bottom, every arrow points up, cycle boxed")
+    shot(page, "8_levels.png")
+
+    # Click a box: red = affected by a change, blue = what it's built on
+    page.evaluate("""() => window.__lineage.state.cy.nodes('.cube').filter(n => n.data('label').startsWith('Sales\\n'))[0].emit('tap')""")
+    n_imp = page.evaluate("window.__lineage.state.cy.nodes('.impact').length")
+    n_feed = page.evaluate("window.__lineage.state.cy.nodes('.feeds').length")
+    assert n_imp >= 9 and n_feed == 1, (n_imp, n_feed)
+    assert "if sales changes" in page.inner_text("#details").lower()
+    print(f"  clicking Sales highlights {n_imp} affected items (red) and its 1 source (blue)")
+    shot(page, "9_impact.png")
+
+    # Click an arrow: SalesDW -> Sales
+    page.evaluate("""() => { const cy = window.__lineage.state.cy;
+        cy.edges().filter(e => e.source().data('label').startsWith('SalesDW') && e.target().data('label').startsWith('Sales\\n'))[0].emit('tap'); }""")
+    txt = page.inner_text("#details").lower()
+    assert "sales reads from salesdw" in txt and "if salesdw changes" in txt and "“cubes” row 2" in txt and "“reports” rows 2, 4, 5" in txt, txt
+    print("  clicking an arrow explains it: direction, impact and the workbook rows behind it")
+    shot(page, "10_arrow.png")
+    page.evaluate("""() => { const cy = window.__lineage.state.cy;
+        cy.edges().filter(e => e.target().data('label') === 'Board Pack')[0].emit('tap'); }""")
+    txt = page.inner_text("#details").lower()
+    assert "board pack uses executivesummary" in txt and "“reports” row 16" in txt, txt
+    # an arrow through hidden types
+    only_types(page, [SQL])
+    page.evaluate("""() => { const cy = window.__lineage.state.cy;
+        cy.edges().filter(e => e.target().data('label') === 'Board Pack' && e.source().data('label').startsWith('HRDB'))[0].emit('tap'); }""")
+    txt = page.inner_text("#details").lower()
+    assert "through hidden types" in txt and "board pack uses executivesummary" in txt and "if hrdb changes" in txt, txt
+    print("  dashed arrows explain the hidden path (HRDB → Headcount → ExecutiveSummary → Board Pack)")
+    shot(page, "11_arrow_hidden.png")
+
+    # Save a snapshot, open it, save a snapshot of the snapshot
+    tmp = tempfile.mkdtemp()
+    want = expected()
+    for gen in (1, 2):
+        page.click("#btnSave")
+        page.fill("#snapTitle", f"December review {gen}")
+        page.fill("#snapNote", "Prepared for the data team")
+        with page.expect_download() as dl:
+            page.click("#btnSaveGo")
+        path = os.path.join(tmp, f"snap{gen}.html")
+        dl.value.save_as(path)
+        snap = ctx.new_page()
+        snap.on("pageerror", lambda e: errors.append(f"pageerror(snapshot): {e}"))
+        snap.goto("file://" + path)
+        snap.wait_for_selector("#explorer:not(.hidden)")
+        check_summary(snap, f"snapshot {gen} opens with no workbook", want)
+        bar = snap.inner_text("#snapBar")
+        assert f"December review {gen}" in bar and "cube_lineage_sample.xlsx" in bar, bar
+        assert snap.evaluate("document.title").startswith(f"Lineage snapshot – December review {gen}")
+        assert snap.eval_on_selector("#optLayout", "e => e.value") == "levels"
+        assert snap.evaluate("[...window.__lineage.state.shownTypes]") == [SQL], "view state restored"
+        if gen == 1:
+            shot(snap, "12_snapshot.png")
+        page = snap
+    print("  snapshot saved, reopened with no workbook (view and filters restored), and re-saved from a snapshot")
+
+    # Reopen the last workbook from browser storage
+    fresh = ctx.new_page()
+    fresh.goto("file://" + HTML)
+    assert "cube_lineage_sample.xlsx" in fresh.inner_text("#reopenBox")
+    fresh.click("#btnReopen")
+    fresh.wait_for_selector("#explorer:not(.hidden)")
+    check_summary(fresh, "reopen last workbook from this browser", want)
+    ctx.close()
 
 
 def main():
@@ -115,8 +223,25 @@ def main():
         assert page.evaluate("!!window.cytoscapeDagre")
         shot(page, "2_whole_map.png")
 
-        # 2. Source Type filter: only SQL Server databases -> what each report ultimately reads
-        page.uncheck('#typeChips input[data-type="analysis services"]')
+        # 2. Rows with no Database are grouped under their Source Type, nothing is lost
+        page.click('#viewSwitch button[data-view="overview"]')
+        notes = page.inner_text("#dataNotes")
+        skipped_row = len(REPORT_ROWS) + 1
+        assert "grouped under their Source Type: File (3 rows), SharePoint list (1 row)" in notes, notes
+        assert f"1 row skipped" in notes and f"“Reports” row {skipped_row}" in notes, notes
+        page.click('#viewSwitch button[data-view="explorer"]')
+        page.click("#tabReport")
+        page.fill("#search", "finance pack")
+        page.click("#list .item[data-key]")
+        txt = page.inner_text("#details").lower()
+        assert "file" in txt and "fs-01, fs-02" in txt, txt
+        page.fill("#search", "")
+        page.click("#tabCube")
+        page.click("#btnAll")
+        print("  rows with no Database kept, grouped as 'File' / 'SharePoint list'; the skipped row is listed")
+
+        # 3. Source Type filter: only SQL Server databases -> what each report ultimately reads
+        only_types(page, [SQL])
         check_sources(page, "filter = SQL Server database only", expected_sources(types=[SQL]))
         n_nodes = cy_count(page, "node.cube")
         assert n_nodes == 5, n_nodes
@@ -142,8 +267,8 @@ def main():
         assert page.eval_on_selector_all("#ovTable tr", "els => els.length") - 1 == sum(len(v) for v in expected_sources().values())
         page.click('#viewSwitch button[data-view="explorer"]')
 
-        # 3. Only cubes
-        page.uncheck(f'#typeChips input[data-type="{SQL}"]')
+        # 4. Only cubes
+        only_types(page, ["analysis services"])
         check_sources(page, "filter = cubes only", expected_sources(types=["Analysis Services"]))
         page.click("#btnAllTypes")
 
@@ -189,7 +314,10 @@ def main():
         check_summary(page, "grouped export with fill-down", expected(grouped_rows))
         page.close()
 
-        # 7. Built-in sample, and a phone-sized screen
+        # 7. Levels layout, impact highlight, arrow details, snapshots, reopen
+        test_levels_links_snapshots(browser, errors, shot)
+
+        # 8. Built-in sample, and a phone-sized screen
         page = open_and_build(browser, "sample", errors, viewport=(400, 850))
         check_summary(page, "built-in sample on a phone-sized screen", expected())
         shot(page, "7_phone.png", True)

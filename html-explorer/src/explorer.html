@@ -101,6 +101,7 @@ aside.right{border-right:0;border-left:1px solid var(--line);overflow:auto}
 .empty-graph{position:absolute;inset:50px 0 0 0;display:flex;align-items:center;justify-content:center;color:var(--muted);pointer-events:none;text-align:center;padding:20px}
 .legend{position:absolute;left:12px;bottom:12px;background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:6px 10px;font-size:12px;display:flex;gap:6px 12px;flex-wrap:wrap;box-shadow:var(--shadow);max-width:calc(100% - 24px)}
 .legend span{display:inline-flex;gap:5px;align-items:center}
+.legend span.flow{display:block;flex-basis:100%}
 .sw{width:12px;height:12px;border-radius:3px;border:2px solid var(--grey);display:inline-block}
 .sw.r{border-color:var(--report);background:var(--report-fill);border-radius:50%}
 .sw.c{border-color:var(--warn);background:var(--warn-soft)}
@@ -148,6 +149,17 @@ table.data td a{color:var(--accent);cursor:pointer;text-decoration:none;font-wei
 .cubetypes .opts{display:flex;flex-wrap:wrap;gap:6px 16px;margin-top:8px;font-size:13px}
 .cubetypes label{display:inline-flex;gap:6px;align-items:center}
 .filterline{font-size:12px;color:var(--muted);background:var(--accent-soft);border-radius:8px;padding:6px 8px}
+.snapbar{font-size:12px;background:var(--accent-soft);color:var(--accent);border-radius:8px;padding:4px 10px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:520px}
+.modal-back{position:fixed;inset:0;background:rgba(0,0,0,.35);display:flex;align-items:center;justify-content:center;z-index:60}
+.modal{background:var(--panel);border-radius:12px;padding:20px;width:min(480px,92vw);box-shadow:var(--shadow)}
+.modal h3{margin:0 0 6px;font-size:16px}
+.modal label{display:block;font-size:13px;color:var(--muted);margin:12px 0 4px}
+.modal input,.modal textarea{width:100%;border:1px solid var(--line);background:var(--panel);border-radius:8px;padding:7px 9px;font:inherit;color:inherit}
+.modal .btnrow{justify-content:flex-end}
+.reopen{margin-top:14px;padding-top:14px;border-top:1px solid var(--line)}
+.rel-flow{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin:12px 0;font-size:13px}
+.rel-flow .box{border:2px solid var(--grey);border-radius:6px;padding:4px 8px;font-weight:600}
+.rel-flow .arrow{color:var(--muted);font-size:18px}
 .typechips .all{font-size:12px;color:var(--accent);cursor:pointer;background:none;border:0;padding:0}
 </style>
 </head>
@@ -160,7 +172,9 @@ table.data td a{color:var(--accent);cursor:pointer;text-decoration:none;font-wei
     <button data-view="explorer" class="on">Graph</button>
     <button data-view="overview">Overview</button>
   </div>
+  <span class="snapbar hidden" id="snapBar"></span>
   <button id="btnMapping" class="hidden">Columns…</button>
+  <button id="btnSave" class="hidden" title="Download a copy of this explorer with the data inside, to keep or share">Save snapshot</button>
   <button id="btnOpen">Open workbook</button>
   <input type="file" id="fileInput" accept=".xlsx,.xlsm,.xls,.xlsb,.csv" class="hidden">
 </header>
@@ -176,6 +190,7 @@ table.data td a{color:var(--accent);cursor:pointer;text-decoration:none;font-wei
     </div>
     <p class="small">…or drop the file anywhere on this box.</p>
     <p class="small">The file is read inside this browser. Nothing is uploaded anywhere.</p>
+    <div class="reopen hidden" id="reopenBox"></div>
   </div>
 </section>
 
@@ -227,6 +242,9 @@ table.data td a{color:var(--accent);cursor:pointer;text-decoration:none;font-wei
   <div class="stage">
     <div class="toolbar">
       <button id="btnAll" title="Show everything of the selected types">Whole map</button>
+      <label title="Flow: left to right. Levels: reports on top, the sources everything is built on at the bottom">Layout
+        <select id="optLayout"><option value="flow">Flow (left → right)</option><option value="levels">Levels (top → down)</option></select>
+      </label>
       <span class="sep"></span>
       <label title="What the selected item reads from"><input type="checkbox" id="optUp" checked> Reads from</label>
       <label title="What reads from the selected item"><input type="checkbox" id="optDown" checked> Read by</label>
@@ -277,6 +295,20 @@ table.data td a{color:var(--accent);cursor:pointer;text-decoration:none;font-wei
 </section>
 
 <div class="toast hidden" id="toast"></div>
+<div class="modal-back hidden" id="saveModal">
+  <div class="modal">
+    <h3>Save a snapshot</h3>
+    <div class="muted small" id="saveInfo"></div>
+    <label for="snapTitle">Name</label>
+    <input id="snapTitle" type="text" placeholder="e.g. Cube lineage – December review">
+    <label for="snapNote">Notes (optional)</label>
+    <textarea id="snapNote" rows="3" placeholder="What this snapshot is for, who prepared it…"></textarea>
+    <div class="btnrow"><button class="ghost" id="btnSaveCancel">Cancel</button><button class="primary" id="btnSaveGo">Download snapshot</button></div>
+  </div>
+</div>
+
+<!-- Snapshot data: empty in the normal explorer; filled in when you save a snapshot -->
+<script id="snapshotData" type="application/json">null</script>
 
 <script>/*__LIB_XLSX__*/</script>
 <script>/*__LIB_CYTOSCAPE__*/</script>
@@ -284,6 +316,10 @@ table.data td a{color:var(--accent);cursor:pointer;text-decoration:none;font-wei
 <script>
 "use strict";
 const SAMPLE = /*__SAMPLE__*/null;
+/* The page exactly as it was loaded, used to write snapshots. Captured before anything changes the page. */
+const PRISTINE = "<!DOCTYPE html>\n" + document.documentElement.outerHTML;
+let SNAPSHOT = null;
+try { SNAPSHOT = JSON.parse(document.getElementById("snapshotData").textContent); } catch(e){ SNAPSHOT = null; }
 
 /* ============================ helpers ============================ */
 const $ = (id) => document.getElementById(id);
@@ -347,7 +383,7 @@ function expandMerges(ws){
   return n;
 }
 function useWorkbook(wb, name){
-  S.fileName = name; S.sheets = {};
+  S.fileName = name; S.sheets = {}; S.snapshot = null; $("snapBar").classList.add("hidden");
   for (const sn of wb.SheetNames){
     const ws = wb.Sheets[sn];
     if (!ws) continue;
@@ -408,7 +444,7 @@ function guessCols(sn){
   for (const [f] of FIELDS) cols[f] = findCol(S.sheets[sn].headers, f);
   return cols;
 }
-const usableMapping = (cols) => !!(cols.cube || (cols.report && cols.database));
+const usableMapping = (cols) => !!(cols.cube || (cols.report && (cols.database || cols.source_type)));
 function detectMapping(){
   const m = {sheets:{}, cubeTypes:null};
   for (const sn of Object.keys(S.sheets)){
@@ -426,10 +462,11 @@ function showMapping(m){
     if (mk.headerRow != null && mk.headerRow !== S.sheets[sn].headerIdx) setHeaderRow(sn, mk.headerRow);
   }
   for (const sn of Object.keys(S.mapping.sheets)) if (!S.sheets[sn]) delete S.mapping.sheets[sn];
+  if (!S.mapping._defaultCubeTypes) S.mapping._defaultCubeTypes = [];
   show("mapping"); $("mapErr").textContent = "";
   $("sheetCards").innerHTML = Object.keys(S.sheets).map((sn, i) => `<div class="card" id="card${i}" data-sheet="${esc(sn)}"></div>`).join("");
+  renderCubeTypes();                                  // first, so the row counts know which types are cubes
   Object.keys(S.sheets).forEach(renderSheetCard);
-  renderCubeTypes();
 }
 function cardEl(sn){ return [...document.querySelectorAll("#sheetCards .card")].find(el => el.dataset.sheet === sn); }
 
@@ -443,7 +480,7 @@ function renderSheetCard(sn){
     html += `<label>${esc(label)}</label><select data-f="${f}"><option value="">(not in sheet)</option>` +
       sheet.headers.map(h => `<option ${h===m.cols[f]?"selected":""}>${esc(h)}</option>`).join("") + `</select>`;
   }
-  html += `<div class="small muted" style="grid-column:1/-1">Map at least Cube, or Report and Database.</div>
+  html += `<div class="small muted" style="grid-column:1/-1">Map at least Cube, or Report and Source type (or Database).</div>
     <label class="check" style="grid-column:1/-1"><input type="checkbox" data-f="__fillReport" ${m.fillReport?"checked":""}>
       <span>Fill an empty Report from the row above. Only for sheets where every row belongs to a report and the export shows the name once per group.</span></label>
     <label class="check" style="grid-column:1/-1"><input type="checkbox" data-f="__fillCube" ${m.fillCube?"checked":""}>
@@ -471,22 +508,24 @@ function sheetRows(sn){
   const m = S.mapping.sheets[sn], sheet = S.sheets[sn];
   const idx = FIELDS.map(([f]) => m.cols[f] ? sheet.headers.indexOf(m.cols[f]) : -1);
   const out = []; let prev = null;
-  for (const r of sheet.rows){
-    const row = idx.map(i => i >= 0 ? ((r || [])[i] ?? null) : null);
-    if (row.every(v => clean(v) === "")) continue;
+  sheet.rows.forEach((r, i) => {
+    const row = idx.map(j => j >= 0 ? ((r || [])[j] ?? null) : null);
+    if (row.every(v => clean(v) === "")) return;
+    row.src = `${sn} row ${sheet.headerIdx + i + 2}`;      // where this row is in the workbook
     if (prev){
       if (m.fillReport && clean(row[0]) === "") row[0] = prev[0];
       if (m.fillCube && clean(row[1]) === "") row[1] = prev[1];
     }
     out.push(row); prev = row;
-  }
+  });
   return out;
 }
-const rowUsable = ([r, c, t, s, d]) => clean(c) !== "" || (clean(r) !== "" && clean(d) !== "");
+/* a row is used when it names a Cube, or a Report with something it reads (a Database, or at least a Source Type) */
+const rowUsable = ([r, c, t, s, d]) => clean(c) !== "" || (clean(r) !== "" && (clean(d) !== "" || clean(t) !== ""));
 function sheetStats(sn){
   const m = S.mapping.sheets[sn];
   if (!m.use) return `<span class="muted">Not included.</span>`;
-  if (!usableMapping(m.cols)) return `<span class="warn">Map at least Cube, or Report and Database.</span>`;
+  if (!usableMapping(m.cols)) return `<span class="warn">Map at least Cube, or Report and Source type (or Database).</span>`;
   const rows = sheetRows(sn);
   const usable = rows.filter(rowUsable);
   const distinct = new Set(usable.map(r => r.map(kp).join(SEP)));
@@ -494,7 +533,9 @@ function sheetStats(sn){
   let html = `<b>${rows.length}</b> rows read · <b>${usable.length}</b> usable · <b>${distinct.size}</b> distinct<br>` +
     `<span class="muted">${withReport} with a report, ${usable.length - withReport} technical (no report).</span>`;
   if (usable.length - distinct.size > 0) html += `<br><span class="muted">${usable.length - distinct.size} repeated rows will be counted once.</span>`;
-  if (rows.length - usable.length > 0) html += `<br><span class="warn">${rows.length - usable.length} rows have no Cube (and no Report + Database), so they're skipped.</span>`;
+  const noDb = usable.filter(r => clean(r[4]) === "" && clean(r[2]) !== "" && !(clean(r[1]) !== "" && currentCubeTypes().has(kp(r[2])))).length;
+  if (noDb) html += `<br><span class="muted">${plural(noDb, "row")} with no Database: grouped under ${noDb === 1 ? "its" : "their"} Source Type (e.g. all “File” rows → one “File” source).</span>`;
+  if (rows.length - usable.length > 0) html += `<br><span class="warn">${plural(rows.length - usable.length, "row")} with no Cube and no Report (or a Report with nothing it reads) ${rows.length - usable.length === 1 ? "is" : "are"} skipped. They're listed in the Overview.</span>`;
   if (S.sheets[sn].merges) html += `<br><span class="muted">${S.sheets[sn].merges} merged cell ranges were un-merged (value copied to every cell).</span>`;
   return html;
 }
@@ -531,7 +572,7 @@ const cubeKey = (name) => ["cube", "", "", kp(name)].join(SEP);
 function buildModel(rows, cubeTypes){
   const M = {nodes:new Map(), reports:new Map(), types:new Map(),
     readsFrom:new Map(), readBy:new Map(), reportsOf:new Map(), nodesOf:new Map(),
-    notes:{rows:rows.length, usable:0, skipped:0, selfRefs:0, blankTypeCubes:0, distinctRows:0}};
+    notes:{rows:rows.length, usable:0, skipped:0, skippedRows:[], selfRefs:0, blankTypeCubes:0, distinctRows:0, grouped:new Map()}};
   const isCubeType = (t) => cubeTypes.has(kp(t));
   const cubeNames = new Set(rows.filter(r => clean(r[1])).map(r => kp(r[1])));
   // label for cubes: the most common cube-like Source Type in the data
@@ -549,6 +590,14 @@ function buildModel(rows, cubeTypes){
     if (clean(server)) M.nodes.get(k).servers.add(clean(server));
     return k;
   };
+  /* no Database: one node per Source Type ("File", "SharePoint list"...); the servers are kept as details */
+  const groupNode = (t, s) => {
+    const k = ["group", kp(t), "", ""].join(SEP);
+    if (!M.nodes.has(k)) M.nodes.set(k, {key:k, kind:"group", typeKey:kp(t), type:typeDisplay.get(kp(t)) || clean(t), name:typeDisplay.get(kp(t)) || clean(t), server:"", servers:new Set()});
+    if (clean(s)) M.nodes.get(k).servers.add(clean(s));
+    M.notes.grouped.set(kp(t), (M.notes.grouped.get(kp(t)) || 0) + 1);
+    return k;
+  };
   const sourceNode = (t, s, d) => {
     if (isCubeType(t)) return cubeNode(d, s);
     if (!clean(t) && cubeNames.has(kp(d))){ M.notes.blankTypeCubes++; return cubeNode(d, s); }
@@ -557,21 +606,26 @@ function buildModel(rows, cubeTypes){
     return k;
   };
   const seenRows = new Set();
+  M.evidence = new Map();                                    // link -> workbook rows that state it
+  const addEv = (k, where) => { if (!where) return; if (!M.evidence.has(k)) M.evidence.set(k, []);
+    const a = M.evidence.get(k); if (a.length < 50 && !a.includes(where)) a.push(where); };
   for (const row of rows){
     const [r, c, t, s, d] = row;
-    if (!rowUsable(row)){ M.notes.skipped++; continue; }
+    if (!rowUsable(row)){ M.notes.skipped++; if (row.src && M.notes.skippedRows.length < 200) M.notes.skippedRows.push(row.src); continue; }
     M.notes.usable++; seenRows.add(row.map(kp).join(SEP));
     const rk = kp(r);
-    const src = clean(d) ? sourceNode(t, s, d) : null;
+    const src = clean(d) ? sourceNode(t, s, d)
+              : !clean(t) || (clean(c) && isCubeType(t)) ? null      // a cube row with a cube type and no database: just "uses the cube"
+              : groupNode(t, s);
     let target;
     if (clean(c)){
       const ck = cubeNode(c);
-      if (src){ if (src === ck) M.notes.selfRefs++; else { addTo(M.readsFrom, ck, src); addTo(M.readBy, src, ck); } }
+      if (src){ if (src === ck) M.notes.selfRefs++; else { addTo(M.readsFrom, ck, src); addTo(M.readBy, src, ck); addEv(ck + ">" + src, row.src); } }
       target = ck;
     } else target = src;                                   // report with no cube reads the database directly
     if (rk){
       if (!M.reports.has(rk)) M.reports.set(rk, {key:rk, name:clean(r)});
-      addTo(M.reportsOf, target, rk); addTo(M.nodesOf, rk, target);
+      addTo(M.reportsOf, target, rk); addTo(M.nodesOf, rk, target); addEv("r:" + rk + ">" + target, row.src);
     }
   }
   M.notes.distinctRows = seenRows.size;
@@ -646,7 +700,7 @@ function buildModel(rows, cubeTypes){
   }
   M.notes.sameName = (() => { const by = new Map(); for (const n of M.nodes.values()){ const k = n.name.toLowerCase(); by.set(k, (by.get(k)||[]).concat(n)); }
     return [...by.values()].filter(a => a.length > 1).map(a => a[0].name); })();
-  M.notes.cubeOnManyServers = [...M.nodes.values()].filter(n => n.servers.size > 1).map(n => `${n.name} (${[...n.servers].join(", ")})`);
+  M.notes.cubeOnManyServers = [...M.nodes.values()].filter(n => n.kind === "cube" && n.servers.size > 1).map(n => `${n.name} (${[...n.servers].join(", ")})`);
   M.notes.reportLinks = [...M.reportsOf.values()].reduce((a,s)=>a+s.size,0);
   M.notes.depLinks = [...M.readsFrom.values()].reduce((a,s)=>a+s.size,0);
   return M;
@@ -707,20 +761,98 @@ $("btnBuild").onclick = () => {
   if (errs.length) return;
   const saveable = JSON.parse(JSON.stringify(S.mapping)); delete saveable._defaultCubeTypes;
   store.set(S.mappingKey, saveable);
-  const model = buildModel(allRows(), currentCubeTypes());
-  if (!model.nodes.size){ $("mapErr").textContent = "Nothing found with this mapping. Check the columns and the header row."; return; }
-  S.model = model; S.selected = null; S.extra = new Set(); S.shownTypes = null; S.cache = new Map();
-  $("viewSwitch").classList.remove("hidden"); $("btnMapping").classList.remove("hidden");
+  const rows = allRows(), cubeTypes = currentCubeTypes();
+  if (!startExplorer(rows, cubeTypes, null)){ $("mapErr").textContent = "Nothing found with this mapping. Check the columns and the header row."; return; }
+  rememberLast(rows, cubeTypes);
+};
+
+/* Build the model and open the explorer. `snap` = snapshot data when opening a saved snapshot. */
+function startExplorer(rows, cubeTypes, snap){
+  const model = buildModel(rows, cubeTypes);
+  if (!model.nodes.size) return false;
+  S.model = model; S.rows = rows; S.cubeTypesUsed = [...cubeTypes]; S.snapshot = snap;
+  S.selected = null; S.extra = new Set(); S.shownTypes = null; S.cache = new Map();
+  $("viewSwitch").classList.remove("hidden"); $("btnSave").classList.remove("hidden");
+  $("btnMapping").classList.toggle("hidden", !S.sheets || !Object.keys(S.sheets).length);
+  const bar = $("snapBar");
+  if (snap){
+    const when = new Date(snap.savedAt);
+    bar.textContent = `Snapshot${snap.title ? " · " + snap.title : ""} · saved ${when.toLocaleString()} · from ${snap.sourceFile || "a workbook"}`;
+    bar.title = snap.note || ""; bar.classList.remove("hidden");
+    $("fileName").textContent = "";
+  } else bar.classList.add("hidden");
   setView("explorer");
+  if (snap && snap.view){
+    if (snap.view.layout) $("optLayout").value = snap.view.layout;
+    if (snap.view.shownTypes) S.shownTypes = new Set(snap.view.shownTypes.filter(t => model.types.has(t)));
+  }
   renderTypeChips(); renderLegend();
-  if (model.nodes.size + model.reports.size <= 150) setFocus("all", null);
+  const f = snap && snap.view && snap.view.focus;
+  if (f && (f.type === "all" || (f.type === "cube" ? model.nodes.has(f.key) : model.reports.has(f.key)))) setFocus(f.type, f.key);
+  else if (model.nodes.size + model.reports.size <= 150) setFocus("all", null);
   else {
     const first = [...model.full].sort((a,b) => (b[1].totalDown + b[1].impactedReports) - (a[1].totalDown + a[1].impactedReports))[0];
     setFocus("cube", first[0]);
   }
-  toast(`Loaded ${plural(model.nodes.size, "source")} (cubes and databases) and ${plural(model.reports.size, "report")} ` +
-        `from ${model.notes.rows} rows (${model.notes.distinctRows} distinct).`);
+  toast(snap ? `Opened snapshot: ${plural(model.nodes.size, "source")} and ${plural(model.reports.size, "report")}.`
+             : `Loaded ${plural(model.nodes.size, "source")} (cubes and databases) and ${plural(model.reports.size, "report")} ` +
+               `from ${model.notes.rows} rows (${model.notes.distinctRows} distinct).`);
+  return true;
+}
+
+/* ---------- snapshots: the explorer + the data in one HTML file ---------- */
+const packRows = (rows) => rows.map(r => [r[0], r[1], r[2], r[3], r[4], r.src || null].map(v => v == null ? null : String(v)));
+const unpackRows = (rows) => rows.map(a => { const r = a.slice(0, 5); if (a[5]) r.src = a[5]; return r; });
+function snapshotPayload(title, note){
+  return {kind:"lineage-snapshot", version:1, savedAt:new Date().toISOString(), title, note,
+    sourceFile: S.snapshot ? S.snapshot.sourceFile : S.fileName, cubeTypes:S.cubeTypesUsed, rows:packRows(S.rows),
+    view:{layout:$("optLayout").value, shownTypes:S.shownTypes ? [...S.shownTypes] : null, focus:S.focus}};
+}
+function snapshotHtml(payload){
+  const json = JSON.stringify(payload).replace(/</g, "\\u003c");
+  const open = '<script id="snapshotData" type="application/json">';
+  const i = PRISTINE.indexOf(open), j = PRISTINE.indexOf("</" + "script>", i);
+  if (i < 0 || j < 0) throw new Error("This copy of the explorer can't write snapshots.");
+  let html = PRISTINE.slice(0, i + open.length) + json + PRISTINE.slice(j);
+  const title = "Lineage snapshot" + (payload.title ? " – " + payload.title : "") + " (" + payload.savedAt.slice(0, 10) + ")";
+  return html.replace(/<title>[^<]*<\/title>/, "<title>" + esc(title) + "</title>");
+}
+$("btnSave").onclick = () => {
+  $("saveInfo").textContent = `Downloads one HTML file with this explorer and all ${S.rows.length} rows inside, plus the current view.` +
+    ` Anyone can open it in a browser, with no Excel file needed, and see the data as it is today.`;
+  $("snapTitle").value = S.snapshot ? (S.snapshot.title || "") : (S.fileName || "").replace(/\.[^.]+$/, "");
+  $("snapNote").value = S.snapshot ? (S.snapshot.note || "") : "";
+  $("saveModal").classList.remove("hidden"); $("snapTitle").focus();
 };
+$("btnSaveCancel").onclick = () => $("saveModal").classList.add("hidden");
+$("btnSaveGo").onclick = () => {
+  const payload = snapshotPayload($("snapTitle").value.trim(), $("snapNote").value.trim());
+  const blob = new Blob([snapshotHtml(payload)], {type:"text/html"});
+  const slug = (payload.title || "lineage").toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "").slice(0, 40) || "lineage";
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(blob); a.download = `${slug}-snapshot-${payload.savedAt.slice(0, 10)}.html`;
+  document.body.appendChild(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(a.href), 10000);
+  $("saveModal").classList.add("hidden");
+  toast("Snapshot downloaded. Open it in any browser, or send it to someone.");
+};
+
+/* ---------- remember the last workbook in this browser ---------- */
+function rememberLast(rows, cubeTypes){
+  const data = {savedAt:new Date().toISOString(), sourceFile:S.fileName, cubeTypes:[...cubeTypes], rows:packRows(rows)};
+  try { localStorage.setItem("lineage.last.v1", JSON.stringify(data)); }
+  catch(e){ try { localStorage.removeItem("lineage.last.v1"); } catch(e2){} }   // too big for browser storage: skip
+}
+function showReopen(){
+  let last = null; try { last = JSON.parse(localStorage.getItem("lineage.last.v1")); } catch(e){}
+  const box = $("reopenBox");
+  if (!last || !last.rows){ box.classList.add("hidden"); return; }
+  box.innerHTML = `<button id="btnReopen">Reopen ${esc(last.sourceFile || "last workbook")}</button>
+    <p class="small">Loaded ${esc(new Date(last.savedAt).toLocaleString())}, kept in this browser. Open the workbook again to see later changes.</p>`;
+  box.classList.remove("hidden");
+  $("btnReopen").onclick = () => { S.sheets = {}; S.fileName = last.sourceFile || ""; $("fileName").textContent = S.fileName;
+    startExplorer(unpackRows(last.rows), new Set(last.cubeTypes || []), null); };
+}
 $("btnCancelMap").onclick = () => S.model ? setView(S.view === "overview" ? "overview" : "explorer") : show("landing");
 $("btnMapping").onclick = () => showMapping(S.mapping);
 
@@ -761,7 +893,8 @@ function renderLegend(){
   const types = [...S.model.types.values()].sort((a,b) => b.count - a.count);
   $("legend").innerHTML = types.map(t => `<span><i class="sw" style="border-color:${t.color};background:${t.color}22;${t.shape==="barrel"?"border-radius:50%/30%":""}"></i>${esc(t.name)}</span>`).join("") +
     `<span><i class="sw r"></i>Report</span><span><i class="sw c"></i>Circular reference</span><span><i class="sw u"></i>Unused</span>` +
-    `<span class="flow">Arrows follow the data: database → cube → report. Dashed = through hidden types</span>`;
+    `<span class="flow">${$("optLayout").value === "levels" ? "Data flows upward: each level is built on the levels below it." : "Arrows follow the data: database → cube → report."}
+      Dashed = through hidden types. Click a box: <b style="color:var(--danger)">red</b> = affected by a change, <b style="color:var(--accent)">blue</b> = what it's built on. Click an arrow to read it.</span>`;
 }
 function filterNote(){
   if (!filterOn()) return "";
@@ -770,7 +903,8 @@ function filterNote(){
 }
 
 /* ============================ list ============================ */
-const nodeSub = (n) => [n.type || "(no type)", n.kind === "cube" ? [...n.servers].join(", ") : n.server].filter(Boolean).join(" · ");
+const nodeSub = (n) => n.kind === "group" ? `Source type, no database given${n.servers.size ? " · " + [...n.servers].join(", ") : ""}`
+  : [n.type || "(no type)", n.kind === "cube" ? [...n.servers].join(", ") : n.server].filter(Boolean).join(" · ");
 const LIST_LIMIT = 400;
 function renderList(){
   const M = S.model, q = norm($("search").value), filt = $("listFilter").value, sort = $("listSort").value;
@@ -878,7 +1012,7 @@ function graphElements(){
     const n = M.nodes.get(k), st = M.full.get(k), t = M.types.get(n.typeKey);
     const cls = ["cube"]; if (st.inCycle) cls.push("cycle"); if (st.status === "Unused") cls.push("unused");
     if (S.focus.type === "cube" && S.focus.key === k) cls.push("focus");
-    const sub = n.kind === "cube" ? (n.type || "") : [n.type, n.server].filter(Boolean).join(" · ");
+    const sub = n.kind === "cube" ? (n.type || "") : n.kind === "group" ? "all sources of this type" : [n.type, n.server].filter(Boolean).join(" · ");
     const label = n.name + (sub ? "\n" + sub : "");
     els.push({group:"nodes", data:{id:nid("cube", k), type:"cube", key:k, label, color:t.color, shape:t.shape,
       ...nodeSize(label, t.shape === "round-rectangle" ? 0 : 16)}, classes:cls.join(" ")});
@@ -890,22 +1024,22 @@ function graphElements(){
   }
   const inSet = (m) => nodes.has(m);
   const seenEdge = new Set();
-  const edge = (src, tgt, dashed, cls) => {
+  const edge = (src, tgt, dashed, cls, info) => {
     const id = "e:" + src + "→" + tgt; if (seenEdge.has(id)) return; seenEdge.add(id);
-    els.push({group:"edges", data:{id, source:src, target:tgt}, classes:[cls, dashed ? "indirect" : ""].filter(Boolean).join(" ")});
+    els.push({group:"edges", data:{id, source:src, target:tgt, ...info, indirect:!!dashed}, classes:[cls, dashed ? "indirect" : ""].filter(Boolean).join(" ")});
   };
   // node <- what it reads from (nearest shown, through hidden types)
   for (const k of nodes){
     const near = filterOn() ? nearest(k, M.readsFrom, (m) => shown(m)) : new Map([...(M.readsFrom.get(k)||[])].map(x => [x,1]));
     for (const [m, d] of near) if (inSet(m)){
       const cyc = M.inCycle.has(k) && M.comp.get(k) === M.comp.get(m) && d === 1;
-      edge(nid("cube", m), nid("cube", k), d > 1, cyc ? "cycle" : "");
+      edge(nid("cube", m), nid("cube", k), d > 1, cyc ? "cycle" : "", {kind:"dep", from:m, to:k});
     }
   }
   // report <- what it uses (direct, or nearest shown through hidden types)
   for (const r of reports) for (const x of (M.nodesOf.get(r) || [])){
-    if (inSet(x)) edge(nid("cube", x), nid("report", r), false, "toreport");
-    else if (!shown(x)) for (const m of nearest(x, M.readsFrom, shown).keys()) if (inSet(m)) edge(nid("cube", m), nid("report", r), true, "toreport");
+    if (inSet(x)) edge(nid("cube", x), nid("report", r), false, "toreport", {kind:"report", from:x, to:r, via:x});
+    else if (!shown(x)) for (const m of nearest(x, M.readsFrom, shown).keys()) if (inSet(m)) edge(nid("cube", m), nid("report", r), true, "toreport", {kind:"report", from:m, to:r, via:x});
   }
   return els;
 }
@@ -919,7 +1053,8 @@ function ensureCy(){
     style: [
       {selector:"node", style:{"shape":"round-rectangle", "label":"data(label)", "text-wrap":"wrap", "text-max-width":"240px",
         "text-valign":"center", "text-halign":"center", "font-size":"12px", "font-family":"Segoe UI, system-ui, sans-serif",
-        "width":"data(w)", "height":"data(h)", "color":v("--ink"), "border-width":2}},
+        "color":v("--ink"), "border-width":2}},
+      {selector:"node[w]", style:{"width":"data(w)", "height":"data(h)"}},
       {selector:"node.cube", style:{"shape":"data(shape)", "background-color":"data(color)", "background-opacity":0.13, "border-color":"data(color)"}},
       {selector:"node.report", style:{"shape":"round-tag", "background-color":v("--report-fill"), "border-color":v("--report")}},
       {selector:"node.unused", style:{"border-style":"dashed"}},
@@ -931,11 +1066,30 @@ function ensureCy(){
       {selector:"edge.toreport", style:{"line-color":v("--report"), "target-arrow-color":v("--report"), "opacity":0.7}},
       {selector:"edge.indirect", style:{"line-style":"dashed", "line-dash-pattern":[6, 4]}},
       {selector:"edge.cycle", style:{"line-color":v("--warn"), "target-arrow-color":v("--warn"), "line-style":"dashed", "width":2.2}},
-      {selector:".faded", style:{"opacity":0.2}}
+      {selector:"edge.lv", style:{"curve-style":"taxi", "taxi-direction":"vertical", "taxi-turn":"50%"}},
+      {selector:"edge.lv.cycle", style:{"curve-style":"bezier"}},
+      {selector:"node.cyclegroup", style:{"shape":"round-rectangle", "background-color":v("--warn-soft"), "background-opacity":0.5,
+        "border-color":v("--warn"), "border-style":"dashed", "border-width":1.5, "label":"data(label)", "text-valign":"top",
+        "text-halign":"center", "text-margin-y":-4, "font-size":"11px", "color":v("--warn"), "padding":"14px"}},
+      {selector:"node.tierlabel", style:{"shape":"rectangle", "background-opacity":0, "border-width":0, "label":"data(label)",
+        "text-halign":"left", "text-valign":"center", "font-size":"13px", "font-weight":"bold", "color":v("--muted"),
+        "width":1, "height":1, "events":"no", "text-wrap":"wrap", "text-max-width":"220px"}},
+      {selector:"node.impact", style:{"border-color":v("--danger"), "border-width":4}},
+      {selector:"edge.impact", style:{"line-color":v("--danger"), "target-arrow-color":v("--danger"), "width":2.6, "opacity":1}},
+      {selector:"node.feeds", style:{"border-color":v("--accent"), "border-width":4}},
+      {selector:"edge.feeds", style:{"line-color":v("--accent"), "target-arrow-color":v("--accent"), "width":2.6, "opacity":1}},
+      {selector:"edge.hl", style:{"line-color":v("--accent"), "target-arrow-color":v("--accent"), "width":4, "opacity":1}},
+      {selector:"edge:selected", style:{"overlay-color":v("--accent"), "overlay-opacity":0.15, "overlay-padding":5}},
+      {selector:".faded", style:{"opacity":0.15}}
     ]
   });
   let lastTap = {id:null, t:0};
-  S.cy.on("tap", "node", (e) => {
+  S.cy.on("tap", "edge", (e) => {
+    S.selected = {type:"edge", data:{...e.target.data()}}; renderDetails(); highlightEdge(e.target.id());
+  });
+  S.cy.on("mouseover", "edge, node.cube, node.report", () => { $("cy").style.cursor = "pointer"; });
+  S.cy.on("mouseout", "edge, node", () => { $("cy").style.cursor = ""; });
+  S.cy.on("tap", "node.cube, node.report", (e) => {
     const d = e.target.data(), now = Date.now();
     if (lastTap.id === d.id && now - lastTap.t < 350){ setFocus(d.type, d.key); lastTap = {id:null, t:0}; return; }
     lastTap = {id:d.id, t:now};
@@ -944,23 +1098,153 @@ function ensureCy(){
   S.cy.on("tap", (e) => { if (e.target === S.cy){ S.selected = S.focus.type === "all" ? null : S.focus; renderDetails(); highlight(null); } });
   return S.cy;
 }
+/* Click on a box: red = what a change to it would affect (everything that reads from it, up to the reports),
+   blue = what it is built on. Everything else fades. */
 function highlight(id){
-  const cy = S.cy; cy.elements().removeClass("faded");
+  const cy = S.cy; cy.elements().removeClass("faded impact feeds hl");
   if (!id) return;
   const n = cy.getElementById(id); if (n.empty()) return;
-  cy.elements().not(n.closedNeighborhood()).addClass("faded");
+  const down = n.successors(), up = n.predecessors();
+  up.addClass("feeds"); down.addClass("impact");
+  cy.elements().not(n.union(down).union(up)).not(".tierlabel, .cyclegroup").addClass("faded");
+}
+function highlightEdge(id){
+  const cy = S.cy; cy.elements().removeClass("faded impact feeds hl");
+  const e = cy.getElementById(id); if (e.empty()) return;
+  e.addClass("hl");
+  cy.elements().not(e.union(e.connectedNodes())).not(".tierlabel, .cyclegroup").addClass("faded");
 }
 function fitGraph(){ const cy = S.cy; cy.fit(undefined, 40); if (cy.zoom() > 1.3){ cy.zoom(1.3); cy.center(); } }
 function renderGraph(refit){
   const cy = ensureCy(), els = graphElements();
-  cy.elements().remove(); cy.add(els);
+  cy.elements().remove();
   $("emptyGraph").classList.toggle("hidden", els.length > 0);
-  cy.layout(window.cytoscapeDagre ? {name:"dagre", rankDir:"LR", nodeSep:18, rankSep:90, edgeSep:10, animate:false, fit:true, padding:40}
-                                  : {name:"breadthfirst", directed:true, padding:40}).run();
+  if ($("optLayout").value === "levels" && els.length){
+    const L = levelLayout(els);
+    for (const e of els) if (e.group === "edges") e.classes = (e.classes + " lv").trim();
+    cy.add([...L.extra, ...els]);
+    cy.layout({name:"preset", positions:(n) => L.positions[n.id()], fit:true, padding:40, animate:false}).run();
+  } else {
+    cy.add(els);
+    cy.layout(window.cytoscapeDagre ? {name:"dagre", rankDir:"LR", nodeSep:18, rankSep:90, edgeSep:10, animate:false, fit:true, padding:40}
+                                    : {name:"breadthfirst", directed:true, padding:40}).run();
+  }
   if (refit !== false) fitGraph();
   if (S.focus.type !== "all") cy.getElementById(nid(S.focus.type, S.focus.key)).select();
 }
-["optUp","optDown","optReports","optDepth"].forEach(id => $(id).addEventListener("change", () => { if (S.focus) renderGraph(true); }));
+["optUp","optDown","optReports","optDepth","optLayout"].forEach(id => $(id).addEventListener("change", () => { if (S.focus) renderGraph(true); }));
+$("optLayout").addEventListener("change", () => { store.set("lineage.layout", $("optLayout").value); renderLegend(); });
+try { const l = store.get("lineage.layout"); if (l) $("optLayout").value = l; } catch(e){}
+
+/* ---------- Levels layout ----------
+   Reports form the top row. Every other box sits one level below the highest thing that reads from it:
+   level 1 = read only by reports (or by nothing at all), level 2 = read by something on level 1, and so on,
+   so the sources everything is built on end up at the bottom and every arrow points upwards.
+   Boxes that read from each other (a circular reference) share a level inside one dashed group. */
+function sccOf(ids, outs){
+  const comp = new Map(), comps = []; let index = 0;
+  const idx = new Map(), low = new Map(), on = new Set(), stack = [];
+  for (const s of ids){
+    if (idx.has(s)) continue;
+    const work = [[s, 0]]; idx.set(s, index); low.set(s, index); index++; stack.push(s); on.add(s);
+    while (work.length){
+      const top = work[work.length-1], [v, i] = top, nb = outs.get(v);
+      if (i < nb.length){ top[1]++; const w = nb[i];
+        if (!idx.has(w)){ idx.set(w, index); low.set(w, index); index++; stack.push(w); on.add(w); work.push([w, 0]); }
+        else if (on.has(w)) low.set(v, Math.min(low.get(v), idx.get(w)));
+      } else {
+        work.pop(); if (work.length){ const p = work[work.length-1][0]; low.set(p, Math.min(low.get(p), low.get(v))); }
+        if (low.get(v) === idx.get(v)){ const m = []; let w; do { w = stack.pop(); on.delete(w); m.push(w); comp.set(w, comps.length); } while (w !== v); comps.push(m); }
+      }
+    }
+  }
+  return {comp, comps};
+}
+function levelLayout(els){
+  const nodes = els.filter(e => e.group === "nodes"), edges = els.filter(e => e.group === "edges");
+  const byId = new Map(nodes.map(n => [n.data.id, n])), ids = [...byId.keys()];
+  const outs = new Map(ids.map(i => [i, []])), ins = new Map(ids.map(i => [i, []]));
+  for (const e of edges){ outs.get(e.data.source).push(e.data.target); ins.get(e.data.target).push(e.data.source); }
+  const {comp, comps} = sccOf(ids, outs);
+  const cOut = comps.map(() => new Set()), cIn = comps.map(() => new Set());
+  for (const [a, ts] of outs) for (const b of ts){ const ca = comp.get(a), cb = comp.get(b); if (ca !== cb){ cOut[ca].add(cb); cIn[cb].add(ca); } }
+  const level = new Array(comps.length).fill(-1);
+  const isReport = (c) => byId.get(comps[c][0]).data.type === "report";
+  const order = [];                                   // longest-path levels, without recursion
+  const indeg = comps.map((_, c) => cOut[c].size), queue = comps.map((_, c) => c).filter(c => indeg[c] === 0);
+  while (queue.length){ const c = queue.shift(); order.push(c); for (const p of cIn[c]) if (--indeg[p] === 0) queue.push(p); }
+  for (const c of order){
+    if (isReport(c)){ level[c] = 0; continue; }
+    let m = 0; for (const o of cOut[c]) m = Math.max(m, level[o] + 1);
+    level[c] = Math.max(1, m);
+  }
+  const maxLevel = Math.max(0, ...level);
+  const rows = Array.from({length: maxLevel + 1}, () => []);
+  comps.forEach((_, c) => rows[level[c]].push(c));
+  const label = (c) => byId.get(comps[c][0]).data.label.toLowerCase();
+  const unitW = (c) => comps[c].reduce((a, id) => a + byId.get(id).data.w, 0) + 24 * (comps[c].length - 1) + (comps[c].length > 1 ? 30 : 0);
+  const cx = new Map();
+  const place = (row) => {
+    const gap = 36, total = row.reduce((a, c) => a + unitW(c), 0) + gap * Math.max(0, row.length - 1);
+    let x = -total / 2;
+    for (const c of row){ const w = unitW(c); cx.set(c, x + w / 2); x += w + gap; }
+  };
+  const bary = (c, nbrs) => { const xs = [...nbrs].filter(n => cx.has(n)).map(n => cx.get(n)); return xs.length ? xs.reduce((a, b) => a + b, 0) / xs.length : null; };
+  const sortRow = (row, nbrsOf) => {
+    const withB = row.map(c => [c, bary(c, nbrsOf(c))]);
+    withB.sort((a, b) => (a[1] == null) - (b[1] == null) || (a[1] ?? 0) - (b[1] ?? 0) || label(a[0]).localeCompare(label(b[0])));
+    row.splice(0, row.length, ...withB.map(x => x[0]));
+  };
+  rows.forEach(r => r.sort((a, b) => label(a).localeCompare(label(b))));
+  rows.forEach(place);
+  for (let pass = 0; pass < 3; pass++){                // reduce crossings: down by consumers, up by sources
+    for (let L = 1; L <= maxLevel; L++){ sortRow(rows[L], c => cOut[c]); place(rows[L]); }
+    for (let L = maxLevel - 1; L >= 0; L--){ sortRow(rows[L], c => cIn[c]); place(rows[L]); }
+  }
+  // long levels wrap onto extra lines so the picture stays readable on a normal screen
+  const MAXW = 1000, gapX = 36;
+  const lines = rows.map(row => {
+    const out = [[]]; let w = 0;
+    for (const c of row){ const uw = unitW(c);
+      if (out[out.length-1].length && w + uw > MAXW){ out.push([]); w = 0; }
+      out[out.length-1].push(c); w += uw + gapX; }
+    return out;
+  });
+  const positions = {}, extra = [];
+  let y = 0, minX = Infinity;
+  const rowY = [];
+  for (let L = 0; L <= maxLevel; L++){
+    const first = y;
+    lines[L].forEach((line, li) => {
+    if (li > 0) y += 24;
+    place(line);
+    const h = Math.max(30, ...line.flatMap(c => comps[c].map(id => byId.get(id).data.h)));
+    y += h / 2;
+    for (const c of line){
+      const members = comps[c].slice().sort((a, b) => byId.get(a).data.label.localeCompare(byId.get(b).data.label));
+      let x = cx.get(c) - unitW(c) / 2 + (members.length > 1 ? 15 : 0);
+      const gid = members.length > 1 ? "grp:" + c : null;
+      if (gid) extra.push({group:"nodes", data:{id:gid, label:"Circular reference"}, classes:"cyclegroup", selectable:false, grabbable:false});
+      for (const id of members){
+        const w = byId.get(id).data.w;
+        positions[id] = {x: x + w / 2, y};
+        if (gid) byId.get(id).data.parent = gid;
+        minX = Math.min(minX, x); x += w + 24;
+      }
+    }
+    y += h / 2;
+    });
+    rowY[L] = (first + y) / 2;
+    y += L === 0 ? 110 : 90;
+  }
+  for (let L = 0; L <= maxLevel; L++) if (rows[L].length){
+    const text = L === 0 ? "Reports" : L === 1 ? "Level 1\nread by reports,\nor by nothing" : (L === maxLevel ? `Level ${L}\nbase sources` : `Level ${L}`);
+    const id = "lvl:" + L;
+    extra.push({group:"nodes", data:{id, label:text}, classes:"tierlabel", selectable:false, grabbable:false});
+    positions[id] = {x: minX - 40, y: rowY[L]};
+  }
+  return {positions, extra, level:Object.fromEntries(ids.map(id => [id, level[comp.get(id)]]))};
+}
 $("btnFit").onclick = () => S.cy && fitGraph();
 $("btnPng").onclick = () => {
   if (!S.cy) return;
@@ -1001,6 +1285,7 @@ function renderDetails(){
   const M = S.model, sel = S.selected, el = $("details");
   if (!M) return;
   if (!sel){ el.innerHTML = summaryPanel(); return; }
+  if (sel.type === "edge"){ el.innerHTML = edgePanel(sel.data); wireDetails(el, sel); return; }
   let html = "";
   if (sel.type === "cube"){
     const n = M.nodes.get(sel.key), st = statsFor(sel.key);
@@ -1016,7 +1301,9 @@ function renderDetails(){
       return reportItem(r, "via " + v.join(", "));
     }).sort(byLabel);
     const badge = st.status === "Unused" ? '<span class="badge">Unused</span>' : st.status === "Feeds other cubes only" ? '<span class="badge">Feeds other cubes only</span>' : '<span class="badge ok">Used by reports</span>';
-    const where = n.kind === "cube" ? (n.servers.size ? "Referenced on " + [...n.servers].join(", ") : "Cube") : (n.server || "(no server)");
+    const where = n.kind === "cube" ? (n.servers.size ? "Referenced on " + [...n.servers].join(", ") : "Cube")
+      : n.kind === "group" ? `Every ${n.name} source on rows with no Database, grouped together${n.servers.size ? ". Servers: " + [...n.servers].join(", ") : ""}`
+      : (n.server || "(no server)");
     html = `<div class="kind">${esc(n.type || "Source (no type)")}</div><h2>${esc(n.name)}</h2>
       <div class="muted">${esc(where)}</div>
       <div style="margin-top:6px">${badge}${st.inCycle ? '<span class="badge warn">Circular reference</span>' : ""}</div>
@@ -1026,6 +1313,9 @@ function renderDetails(){
         <div class="stat"><div class="n">${st.directDown}<small> / ${st.totalDown}</small></div><div class="l">Read by<br>direct / total</div></div>
         <div class="stat"><div class="n">${st.directReports}<small> / ${st.impactedReports}</small></div><div class="l">Reports<br>direct / impacted</div></div>
       </div>
+      <div class="small" style="margin-top:-4px">${st.totalDown || st.impactedReports
+        ? `<b style="color:var(--danger)">If ${esc(n.name)} changes</b>, it affects ${plural(M.full.get(sel.key).totalDown, "cube/source")} that read from it and ${plural(st.impactedReports, "report")}.`
+        : `Nothing reads from ${esc(n.name)}, so changing it affects no other cube or report.`}</div>
       ${st.inCycle ? `<div class="note">This is part of a circular reference: following its sources eventually leads back to itself. Check whether that's intended.</div>` : ""}
       <h4>Reads from (${directUp.length})</h4>${linkList(directUp)}
       <h4>Read by (${directDown.length})</h4>${linkList(directDown)}
@@ -1046,7 +1336,7 @@ function renderDetails(){
       <div class="stats">
         <div class="stat"><div class="n">${usesAll.length}</div><div class="l">Used<br>directly</div></div>
         <div class="stat"><div class="n">${st.total}</div><div class="l">Depends on${filterOn() ? "<br>(shown types)" : "<br>in total"}</div></div>
-        <div class="stat"><div class="n">${st.list.filter(([n]) => M.nodes.get(n).kind === "source").length}</div><div class="l">Databases /<br>non-cube sources</div></div>
+        <div class="stat"><div class="n">${st.list.filter(([n]) => M.nodes.get(n).kind !== "cube").length}</div><div class="l">Databases /<br>non-cube sources</div></div>
       </div>
       <h4>Depends on${filterOn() ? " (shown types)" : ""} (${deps.length})</h4>${linkList(deps)}
       <h4>Uses directly (${usesAll.length})</h4>${linkList(usesAll)}
@@ -1059,11 +1349,69 @@ function renderDetails(){
       ${S.extra.size ? `<button id="btnReset" class="ghost">Reset picture</button>` : ""}
     </div>`;
   el.innerHTML = html;
-  el.querySelectorAll(".links li[data-key]").forEach(li => li.onclick = () => setFocus(li.dataset.type, li.dataset.key));
+  wireDetails(el, sel);
+}
+function wireDetails(el, sel){
+  el.querySelectorAll(".links li[data-key], [data-goto]").forEach(li => li.onclick = () => setFocus(li.dataset.type, li.dataset.key));
   if ($("btnFocusSel")) $("btnFocusSel").onclick = () => setFocus(sel.type, sel.key);
   if ($("btnExpand")) $("btnExpand").onclick = () => expand(sel);
   if ($("btnReset")) $("btnReset").onclick = () => { S.extra = new Set(); renderGraph(true); renderDetails(); };
 }
+/* shortest "reads from" path from a node down to one of its sources: [from, ..., to] */
+function pathBetween(from, to){
+  const M = S.model, prev = new Map([[from, null]]); let frontier = [from];
+  while (frontier.length && !prev.has(to)){
+    const next = [];
+    for (const n of frontier) for (const m of (M.readsFrom.get(n) || [])) if (!prev.has(m)){ prev.set(m, n); next.push(m); }
+    frontier = next;
+  }
+  if (!prev.has(to)) return [from, to];
+  const path = []; for (let x = to; x != null; x = prev.get(x)) path.push(x);
+  return path.reverse();
+}
+function evidenceText(list){
+  if (!list || !list.length) return "";
+  const bySheet = new Map();
+  for (const w of list){ const m = /^(.*) row (\d+)$/.exec(w); if (!m) continue; bySheet.set(m[1], (bySheet.get(m[1]) || []).concat(+m[2])); }
+  return [...bySheet].map(([sh, rows]) => `“${sh}” ${rows.length === 1 ? "row" : "rows"} ${rows.sort((a,b) => a-b).slice(0, 12).join(", ")}${rows.length > 12 ? "…" : ""}`).join("; ");
+}
+function edgePanel(d){
+  const M = S.model, desc = (n) => n.kind === "cube" ? (n.type || "cube") : n.kind === "group" ? "source type, no database given" : [n.type || "source", n.server].filter(Boolean).join(" · ");
+  const box = (n) => `<span class="box" style="border-color:${M.types.get(n.typeKey).color}">${esc(n.name)}</span>`;
+  const goto = (type, key, text) => `<button data-goto="1" data-type="${type}" data-key="${esc(key)}">${esc(text)}</button>`;
+  let html = "";
+  if (d.kind === "dep"){
+    const src = M.nodes.get(d.from), dst = M.nodes.get(d.to), st = M.full.get(d.to);
+    const path = d.indirect ? pathBetween(d.to, d.from).reverse() : [d.from, d.to];      // in the direction data flows
+    const cyc = M.inCycle.has(d.from) && M.inCycle.has(d.to) && M.comp.get(d.from) === M.comp.get(d.to);
+    html = `<div class="kind">Relationship${d.indirect ? " (through hidden types)" : ""}</div>
+      <h2>${esc(dst.name)} reads from ${esc(src.name)}</h2>
+      <div class="rel-flow">${path.map(k => box(M.nodes.get(k))).join('<span class="arrow">→</span>')}</div>
+      <p><b>${esc(src.name)}</b> (${esc(desc(src))}) is a data source for <b>${esc(dst.name)}</b> (${esc(desc(dst))}).
+        Data is read <b>from ${esc(src.name)} into ${esc(dst.name)}</b>, in the direction of the arrow.</p>
+      ${d.indirect ? `<p class="small">The boxes in between are of types you've hidden, so the graph draws this as one dashed arrow.</p>` : ""}
+      <p><b style="color:var(--danger)">If ${esc(src.name)} changes</b>, ${esc(dst.name)} is affected${st.totalDown ? `, and through it ${plural(st.totalDown, "more cube/source")}` : ""}${st.impactedReports ? ` and ${plural(st.impactedReports, "report")}` : ""}.</p>
+      ${cyc ? `<div class="note">Both sit on a circular reference: ${esc(src.name)} also depends, directly or indirectly, on ${esc(dst.name)}.</div>` : ""}`;
+    const ev = d.indirect ? path.slice(1).map((k, i) => [path[i], k]).map(([a, b]) => `${M.nodes.get(b).name} ← ${M.nodes.get(a).name}: ${evidenceText(M.evidence.get(b + ">" + a)) || "?"}`)
+                          : [evidenceText(M.evidence.get(d.to + ">" + d.from))];
+    if (ev.some(Boolean)) html += `<h4>Where this comes from in the workbook</h4><p class="small">${ev.filter(Boolean).map(esc).join("<br>")}</p>`;
+    html += `<div class="btnrow">${goto("cube", d.from, "Centre on " + src.name)}${goto("cube", d.to, "Centre on " + dst.name)}</div>`;
+  } else {
+    const src = M.nodes.get(d.from), rep = M.reports.get(d.to), via = M.nodes.get(d.via);
+    const path = d.indirect ? pathBetween(d.via, d.from).reverse() : [d.from];
+    html = `<div class="kind">Relationship${d.indirect ? " (through hidden types)" : ""}</div>
+      <h2>${esc(rep.name)} uses ${esc(d.indirect ? via.name : src.name)}</h2>
+      <div class="rel-flow">${path.map(k => box(M.nodes.get(k))).join('<span class="arrow">→</span>')}<span class="arrow">→</span><span class="box" style="border-color:var(--report)">${esc(rep.name)}</span></div>
+      <p>The report <b>${esc(rep.name)}</b> reads its data from <b>${esc(via.name)}</b> (${esc(desc(via))}).
+        ${d.indirect ? `That in turn is built on <b>${esc(src.name)}</b> (${esc(desc(src))}), which is why the graph links them with a dashed arrow while the boxes in between are hidden.` : ""}</p>
+      <p><b style="color:var(--danger)">If ${esc(src.name)} changes</b>, this report is affected.</p>`;
+    const ev = evidenceText(M.evidence.get("r:" + d.to + ">" + d.via));
+    if (ev) html += `<h4>Where this comes from in the workbook</h4><p class="small">${esc(ev)}</p>`;
+    html += `<div class="btnrow">${goto("cube", d.from, "Centre on " + src.name)}${goto("report", d.to, "Centre on " + rep.name)}</div>`;
+  }
+  return html + `<p class="small muted" style="margin-top:14px">Arrows always point the way data flows: from the source into whatever reads it, and finally into reports.</p>`;
+}
+
 function expand(sel){
   const M = S.model;
   S.extra.add(nid(sel.type, sel.key));
@@ -1080,7 +1428,7 @@ function expand(sel){
 function sourceRows(){
   const M = S.model;
   return [...M.nodes.values()].filter(n => shown(n.key)).map(n => { const st = statsFor(n.key); return {
-    _type:"cube", _key:n.key, Name:n.name, Type:n.type, Server:n.kind === "cube" ? [...n.servers].join(", ") : n.server,
+    _type:"cube", _key:n.key, Name:n.name + (n.kind === "group" ? " (grouped)" : ""), Type:n.type, Server:n.kind === "source" ? n.server : [...n.servers].join(", "),
     "Reads from (direct)":st.directUp, "Reads from (total)":st.totalUp, "Read by (direct)":st.directDown, "Read by (total)":st.totalDown,
     "Reports (direct)":st.directReports, "Reports (impacted)":st.impactedReports, "Circular ref":st.inCycle ? "Yes" : "", Status:st.status }; });
 }
@@ -1095,7 +1443,8 @@ function reportSourceRows(){
   const M = S.model, out = [];
   for (const r of M.reports.values()) for (const [k, v] of reportStatsFor(r.key).list){
     const n = M.nodes.get(k);
-    out.push({_type:"report", _key:r.key, Report:r.name, Source:n.name, Type:n.type, Server:n.kind === "cube" ? "" : n.server,
+    out.push({_type:"report", _key:r.key, Report:r.name, Source:n.name + (n.kind === "group" ? " (grouped)" : ""), Type:n.type,
+      Server:n.kind === "source" ? n.server : n.kind === "group" ? [...n.servers].join(", ") : "",
       Depth:v.depth, Via:v.depth === 0 ? "(used directly)" : v.via.join(" › ")});
   }
   return out;
@@ -1104,12 +1453,17 @@ function renderOverview(){
   const M = S.model, n = M.notes;
   const unused = [...M.full.values()].filter(s => s.status === "Unused").length;
   const cubes = [...M.nodes.values()].filter(x => x.kind === "cube").length;
+  const groups = [...M.nodes.values()].filter(x => x.kind === "group").length;
   $("kpis").innerHTML = [
-    [cubes,"Cubes"],[M.nodes.size - cubes,"Other sources (databases…)"],[M.reports.size,"Reports"],
+    [cubes,"Cubes"],[M.nodes.size - cubes - groups,"Databases / other sources"],[groups,"Grouped source types (no database)"],[M.reports.size,"Reports"],
     [n.depLinks,"Reads-from links"],[M.inCycle.size,"In circular references"],[unused,"Unused"]
   ].map(([v,l]) => `<div class="kpi"><div class="n">${v}</div><div class="l">${l}</div></div>`).join("");
-  const notes = [`${n.rows} rows read, ${n.usable} usable, ${n.distinctRows} distinct (repeats counted once).`];
-  if (n.skipped) notes.push(`${plural(n.skipped, "row")} skipped: no Cube, and not a Report with a Database.`);
+  const notes = [`${n.rows} rows read, ${n.usable} used, ${n.distinctRows} distinct (repeats counted once).`];
+  if (S.snapshot) notes.unshift(`Snapshot${S.snapshot.title ? " “" + S.snapshot.title + "”" : ""} saved ${new Date(S.snapshot.savedAt).toLocaleString()} from ${S.snapshot.sourceFile || "a workbook"}.${S.snapshot.note ? " Notes: " + S.snapshot.note : ""}`);
+  if (n.grouped.size) notes.push(`Rows with no Database are grouped under their Source Type: ` +
+    [...n.grouped].map(([t, c]) => `${M.types.get(t) ? M.types.get(t).name : t} (${plural(c, "row")})`).join(", ") + ".");
+  if (n.skipped) notes.push(`${plural(n.skipped, "row")} skipped because there's nothing to link (no Cube, and no Report with a Source Type or Database)` +
+    (n.skippedRows.length ? `: ${evidenceText(n.skippedRows)}${n.skipped > n.skippedRows.length ? " …" : ""}.` : "."));
   if (n.selfRefs) notes.push(`${plural(n.selfRefs, "row")} where a cube reads from itself ignored.`);
   if (n.blankTypeCubes) notes.push(`${plural(n.blankTypeCubes, "row")} with no Source Type had a Database matching a cube name, so ${n.blankTypeCubes === 1 ? "it was" : "they were"} treated as that cube.`);
   notes.push(`Cubes are matched by name and shown as “${M.cubeLabel}”. Change which Source Types count as cubes under Columns….`);
@@ -1167,12 +1521,17 @@ $("btnSample").onclick = () => {
   useWorkbook(wb, "Sample data (built in)");
 };
 if (!SAMPLE) $("btnSample").classList.add("hidden");
+if (SNAPSHOT && SNAPSHOT.kind === "lineage-snapshot"){
+  S.sheets = {}; S.fileName = SNAPSHOT.sourceFile || "";
+  startExplorer(unpackRows(SNAPSHOT.rows), new Set(SNAPSHOT.cubeTypes || []), SNAPSHOT);
+} else showReopen();
 
 /* test hook: lets the automated tests read the computed numbers */
 window.__lineage = { state: S, buildModel,
   summary(){ const out = {}; for (const [k, st] of S.model.full) out[k] = {DirectUpstream:st.directUp, TotalUpstream:st.totalUp,
     DirectDownstream:st.directDown, TotalDownstream:st.totalDown, DirectReports:st.directReports, ImpactedReports:st.impactedReports, InCycle:st.inCycle ? 1 : 0};
     return out; },
+  levels(){ const out = {}; S.cy.nodes(".cube, .report").forEach(n => { out[n.id()] = n.position("y"); }); return out; },
   reportSources(){ const out = {}; for (const r of S.model.reports.keys()) out[r] = reportStatsFor(r).list.map(([k, v]) => [k, v.depth]); return out; }
 };
 </script>

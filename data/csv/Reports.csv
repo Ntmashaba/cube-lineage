@@ -23,3 +23,9 @@ Executive KPI Scorecard,SalesPerformance,,,
 Ops Daily Extract,,SQL Server database,SQL-PROD-01,SalesDW
 Ops Daily Extract,,SQL Server database,SQL-PROD-01,SalesDW
 Sales,Sales,,,
+Finance Pack,,File,FS-01,
+Finance Pack,,File,FS-02,
+Finance Pack,Budget,,,
+Ops Daily Extract,,SharePoint list,,
+Regional Sales Review,SalesPerformance,Analysis Services,SSAS-PROD-02,
+,,SQL Server database,SQL-PROD-01,

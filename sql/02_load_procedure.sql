@@ -6,6 +6,11 @@
        - Cube + Database ........ the cube reads from that database
        - Report + Cube .......... the report uses the cube
        - Report, no Cube ........ the report reads the database directly
+       - no Database ............ the source is the Source Type itself, grouped into
+         one node per type (NodeKind 'Group'): every 'File' row with no database
+         points at one 'File' node. Exception: a Cube row whose Source Type is a
+         cube type and has no Database only says that the report uses the cube.
+       - rows with no Cube and no Report are skipped
        - a Source Type matching lineage.CubeTypePattern means the Database value
          is a cube's NAME, so it is the same node as that cube; a blank Source
          Type whose Database matches a known cube name is treated the same way
@@ -39,7 +44,7 @@ BEGIN
                         ServerName   = lineage.fn_Clean(s.ServerName),
                         DatabaseName = lineage.fn_Clean(s.DatabaseName)) AS x
     WHERE x.CubeName IS NOT NULL
-       OR (x.ReportName IS NOT NULL AND x.DatabaseName IS NOT NULL);
+       OR (x.ReportName IS NOT NULL AND (x.DatabaseName IS NOT NULL OR x.SourceType IS NOT NULL));
 
     /* ---- 2. Known cube names, and the label cubes are shown with ---- */
     CREATE TABLE #cubeName (Name nvarchar(200) COLLATE Latin1_General_100_CI_AS NOT NULL PRIMARY KEY);
@@ -61,7 +66,7 @@ BEGIN
     (
         ReportName nvarchar(400) COLLATE Latin1_General_100_CI_AS NULL,
         CubeName   nvarchar(200) COLLATE Latin1_General_100_CI_AS NULL,
-        SrcKind    nvarchar(10)  COLLATE Latin1_General_100_CI_AS NULL,   -- NULL = row has no Database
+        SrcKind    nvarchar(10)  COLLATE Latin1_General_100_CI_AS NULL,   -- NULL = no source on this row
         SrcType    nvarchar(100) COLLATE Latin1_General_100_CI_AS NULL,
         SrcServer  nvarchar(200) COLLATE Latin1_General_100_CI_AS NULL,
         SrcName    nvarchar(200) COLLATE Latin1_General_100_CI_AS NULL
@@ -69,12 +74,16 @@ BEGIN
     INSERT INTO #link (ReportName, CubeName, SrcKind, SrcType, SrcServer, SrcName)
     SELECT r.ReportName, r.CubeName, k.SrcKind,
            CASE k.SrcKind WHEN N'Cube' THEN @CubeLabel ELSE ISNULL(r.SourceType, N'') END,
-           CASE k.SrcKind WHEN N'Cube' THEN N''        ELSE ISNULL(r.ServerName, N'') END,
-           r.DatabaseName
+           CASE k.SrcKind WHEN N'Source' THEN ISNULL(r.ServerName, N'') ELSE N'' END,
+           CASE k.SrcKind WHEN N'Group' THEN r.SourceType ELSE r.DatabaseName END
     FROM #row AS r
+    CROSS APPLY (SELECT IsCubeType = CASE WHEN EXISTS (SELECT 1 FROM lineage.CubeTypePattern AS p
+                                                       WHERE r.SourceType LIKE p.Pattern) THEN 1 ELSE 0 END) AS ct
     CROSS APPLY (SELECT SrcKind = CASE
-        WHEN r.DatabaseName IS NULL THEN NULL
-        WHEN EXISTS (SELECT 1 FROM lineage.CubeTypePattern AS p WHERE r.SourceType LIKE p.Pattern) THEN N'Cube'
+        WHEN r.DatabaseName IS NULL AND r.SourceType IS NULL THEN NULL
+        WHEN r.DatabaseName IS NULL AND r.CubeName IS NOT NULL AND ct.IsCubeType = 1 THEN NULL   -- just "report uses cube"
+        WHEN r.DatabaseName IS NULL THEN N'Group'                                               -- grouped under the Source Type
+        WHEN ct.IsCubeType = 1 THEN N'Cube'
         WHEN r.SourceType IS NULL AND EXISTS (SELECT 1 FROM #cubeName AS c WHERE c.Name = r.DatabaseName) THEN N'Cube'
         ELSE N'Source' END) AS k;
 
