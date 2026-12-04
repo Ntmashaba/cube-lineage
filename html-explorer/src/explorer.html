@@ -1,0 +1,940 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Cube Lineage Explorer</title>
+<style>
+:root{
+  --bg:#f6f7f9; --panel:#ffffff; --ink:#1b1f24; --muted:#5f6b7a; --line:#dfe3e8; --soft:#eef1f4;
+  --accent:#2457c5; --accent-soft:#e7eefc;
+  --cube:#2f6fde; --cube-fill:#eaf1fd; --report:#1d8a4e; --report-fill:#e6f5ec;
+  --warn:#c56a00; --warn-soft:#fff2e0; --danger:#c0362c; --grey:#8a94a3;
+  --radius:10px; --shadow:0 1px 2px rgba(16,24,40,.06),0 1px 3px rgba(16,24,40,.08);
+  font-family:"Segoe UI",system-ui,-apple-system,Roboto,Helvetica,Arial,sans-serif;
+}
+@media (prefers-color-scheme:dark){
+  :root{ --bg:#14171b; --panel:#1c2026; --ink:#e7eaee; --muted:#9aa5b3; --line:#2c323a; --soft:#242a31;
+    --accent:#7ea6ff; --accent-soft:#22304d; --cube:#7ea6ff; --cube-fill:#1e2a40; --report:#5cc98d; --report-fill:#18302a;
+    --warn:#f0a541; --warn-soft:#3a2c17; --danger:#f07a70; --grey:#7d8794;
+    --shadow:0 1px 2px rgba(0,0,0,.4); }
+}
+*{box-sizing:border-box}
+html,body{margin:0;height:100%;background:var(--bg);color:var(--ink);font-size:14px}
+button,select,input{font:inherit;color:inherit}
+button{cursor:pointer;border:1px solid var(--line);background:var(--panel);border-radius:8px;padding:6px 12px}
+button:hover{border-color:var(--accent)}
+button.primary{background:var(--accent);border-color:var(--accent);color:#fff}
+button.primary:disabled{opacity:.5;cursor:not-allowed}
+button.ghost{border-color:transparent;background:transparent}
+select,input[type=search],input[type=text]{border:1px solid var(--line);background:var(--panel);border-radius:8px;padding:6px 8px;min-width:0}
+.hidden{display:none!important}
+.muted{color:var(--muted)}
+.small{font-size:12px}
+
+/* ---------- header ---------- */
+header{display:flex;align-items:center;gap:12px;padding:10px 16px;background:var(--panel);border-bottom:1px solid var(--line);height:56px}
+header h1{font-size:16px;margin:0;font-weight:650;white-space:nowrap}
+header .file{font-size:12px;color:var(--muted);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:280px}
+header .spacer{flex:1}
+.seg{display:inline-flex;border:1px solid var(--line);border-radius:8px;overflow:hidden}
+.seg button{border:0;border-radius:0;padding:6px 12px}
+.seg button.on{background:var(--accent-soft);color:var(--accent);font-weight:600}
+
+/* ---------- landing ---------- */
+#landing{display:flex;align-items:center;justify-content:center;height:calc(100% - 56px);padding:24px}
+.drop{max-width:560px;width:100%;background:var(--panel);border:2px dashed var(--line);border-radius:16px;padding:40px 32px;text-align:center;box-shadow:var(--shadow)}
+.drop.over{border-color:var(--accent);background:var(--accent-soft)}
+.drop h2{margin:0 0 8px;font-size:20px}
+.drop p{margin:6px 0;color:var(--muted)}
+.drop .actions{display:flex;gap:10px;justify-content:center;margin:20px 0 8px;flex-wrap:wrap}
+
+/* ---------- mapping ---------- */
+#mapping{max-width:1100px;margin:0 auto;padding:20px}
+#mapping h2{font-size:18px;margin:4px 0 4px}
+.cards{display:grid;grid-template-columns:1fr 1fr;gap:16px;margin-top:14px}
+@media (max-width:900px){.cards{grid-template-columns:1fr}}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:var(--radius);padding:16px;box-shadow:var(--shadow)}
+.card h3{margin:0 0 4px;font-size:15px;display:flex;align-items:center;gap:8px}
+.card .grid{display:grid;grid-template-columns:140px 1fr;gap:8px 10px;align-items:center;margin-top:12px}
+.card .grid label{color:var(--muted);font-size:13px}
+.card .grid label b{color:var(--danger);font-weight:600}
+.preview{margin-top:12px;overflow:auto;max-height:170px;border:1px solid var(--line);border-radius:8px}
+.preview table{border-collapse:collapse;font-size:12px;width:100%}
+.preview th,.preview td{padding:4px 8px;border-bottom:1px solid var(--line);white-space:nowrap;text-align:left}
+.preview th{background:var(--soft);position:sticky;top:0}
+.preview td.mapped,.preview th.mapped{background:var(--accent-soft)}
+.mapbar{display:flex;gap:10px;align-items:center;margin-top:16px;flex-wrap:wrap}
+.err{color:var(--danger);font-size:13px}
+
+/* ---------- explorer ---------- */
+#explorer{display:grid;grid-template-columns:290px 1fr 340px;height:calc(100% - 56px)}
+@media (max-width:1100px){#explorer{grid-template-columns:250px 1fr 300px}}
+@media (max-width:820px){#explorer{grid-template-columns:1fr;grid-template-rows:240px 60vh auto;height:auto}}
+@media (max-width:820px){header{gap:6px;padding:8px 10px}header h1{font-size:14px}header .file,#btnMapping{display:none!important}header button{padding:5px 8px;font-size:13px}}
+aside{background:var(--panel);border-right:1px solid var(--line);display:flex;flex-direction:column;min-height:0}
+aside.right{border-right:0;border-left:1px solid var(--line);overflow:auto}
+.side-top{padding:12px;border-bottom:1px solid var(--line);display:flex;flex-direction:column;gap:8px}
+.tabs{display:flex;gap:4px}
+.tabs button{flex:1;border-radius:8px;padding:5px 8px;font-size:13px}
+.tabs button.on{background:var(--accent-soft);border-color:var(--accent);color:var(--accent);font-weight:600}
+.list{overflow:auto;flex:1;min-height:0}
+.item{padding:8px 12px;border-bottom:1px solid var(--soft);cursor:pointer;display:flex;gap:8px;align-items:flex-start}
+.item:hover{background:var(--soft)}
+.item.on{background:var(--accent-soft)}
+.item .dot{width:10px;height:10px;border-radius:3px;margin-top:4px;flex:none;border:2px solid var(--cube);background:var(--cube-fill)}
+.item .dot.r{border-color:var(--report);background:var(--report-fill);border-radius:50%}
+.item .name{font-weight:600;word-break:break-word}
+.item .sub{font-size:12px;color:var(--muted)}
+.item .counts{font-size:11px;color:var(--muted);margin-top:2px}
+.badge{display:inline-block;font-size:11px;padding:1px 6px;border-radius:99px;background:var(--soft);color:var(--muted);margin-left:4px;font-weight:600;vertical-align:1px}
+.badge.warn{background:var(--warn-soft);color:var(--warn)}
+.badge.grey{background:var(--soft);color:var(--grey)}
+.badge.ok{background:var(--report-fill);color:var(--report)}
+
+.stage{position:relative;display:flex;flex-direction:column;min-width:0;min-height:0}
+.toolbar{display:flex;flex-wrap:wrap;gap:8px 14px;align-items:center;padding:8px 12px;background:var(--panel);border-bottom:1px solid var(--line)}
+.toolbar label{display:inline-flex;gap:6px;align-items:center;font-size:13px;white-space:nowrap}
+.toolbar .sep{width:1px;height:22px;background:var(--line)}
+#cy{flex:1;min-height:300px;background:var(--bg)}
+.empty-graph{position:absolute;inset:50px 0 0 0;display:flex;align-items:center;justify-content:center;color:var(--muted);pointer-events:none;text-align:center;padding:20px}
+.legend{position:absolute;left:12px;bottom:12px;background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:6px 10px;font-size:12px;display:flex;gap:12px;flex-wrap:wrap;box-shadow:var(--shadow);max-width:calc(100% - 24px)}
+.legend span{display:inline-flex;gap:5px;align-items:center}
+.sw{width:12px;height:12px;border-radius:3px;border:2px solid var(--cube);background:var(--cube-fill)}
+.sw.r{border-color:var(--report);background:var(--report-fill);border-radius:50%}
+.sw.c{border-color:var(--warn);background:var(--warn-soft)}
+.sw.u{border-style:dashed;border-color:var(--grey);background:transparent}
+.flow{color:var(--muted)}
+
+.details{padding:16px}
+.details h2{font-size:17px;margin:2px 0 2px;word-break:break-word}
+.details .kind{font-size:11px;text-transform:uppercase;letter-spacing:.06em;color:var(--muted);font-weight:700}
+.stats{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin:14px 0}
+.stat{background:var(--soft);border-radius:8px;padding:8px 10px}
+.stat .n{font-size:20px;font-weight:700}
+.stat .n small{font-size:12px;color:var(--muted);font-weight:600}
+.stat .l{font-size:11px;color:var(--muted);line-height:1.25}
+.details h4{font-size:12px;text-transform:uppercase;letter-spacing:.05em;color:var(--muted);margin:16px 0 6px}
+.links{list-style:none;padding:0;margin:0}
+.links li{padding:5px 8px;border-radius:6px;cursor:pointer;display:flex;justify-content:space-between;gap:8px}
+.links li:hover{background:var(--soft)}
+.links li .d{font-size:11px;color:var(--muted);white-space:nowrap}
+.links li.none{color:var(--muted);cursor:default}
+.links li.none:hover{background:transparent}
+.btnrow{display:flex;gap:8px;flex-wrap:wrap;margin-top:12px}
+.note{background:var(--warn-soft);color:var(--warn);border-radius:8px;padding:8px 10px;font-size:13px;margin-top:10px}
+details.more summary{cursor:pointer;color:var(--accent);font-size:13px;margin:8px 0 4px}
+
+/* ---------- overview ---------- */
+#overview{padding:16px 20px;height:calc(100% - 56px);overflow:auto}
+.ov-head{display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-bottom:12px}
+.kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px;margin-bottom:14px}
+.kpi{background:var(--panel);border:1px solid var(--line);border-radius:var(--radius);padding:10px 14px}
+.kpi .n{font-size:22px;font-weight:700}
+.kpi .l{font-size:12px;color:var(--muted)}
+table.data{border-collapse:collapse;width:100%;background:var(--panel);border:1px solid var(--line);border-radius:var(--radius);overflow:hidden;font-size:13px}
+table.data th,table.data td{padding:7px 10px;border-bottom:1px solid var(--line);text-align:left;vertical-align:top}
+table.data th{background:var(--soft);cursor:pointer;user-select:none;white-space:nowrap;font-size:12px}
+table.data td.num,table.data th.num{text-align:right;font-variant-numeric:tabular-nums}
+table.data tr:hover td{background:var(--soft)}
+table.data td a{color:var(--accent);cursor:pointer;text-decoration:none;font-weight:600}
+.notes{background:var(--panel);border:1px solid var(--line);border-radius:var(--radius);padding:10px 14px;margin-bottom:14px}
+.notes ul{margin:6px 0 0;padding-left:18px}
+.toast{position:fixed;top:66px;left:50%;transform:translateX(-50%);background:var(--ink);color:var(--bg);padding:8px 14px;border-radius:8px;font-size:13px;box-shadow:var(--shadow);z-index:50;max-width:90vw}
+</style>
+</head>
+<body>
+<header>
+  <h1>Cube Lineage Explorer</h1>
+  <span class="file" id="fileName"></span>
+  <span class="spacer"></span>
+  <div class="seg hidden" id="viewSwitch">
+    <button data-view="explorer" class="on">Graph</button>
+    <button data-view="overview">Overview</button>
+  </div>
+  <button id="btnMapping" class="hidden">Columns…</button>
+  <button id="btnOpen">Open workbook</button>
+  <input type="file" id="fileInput" accept=".xlsx,.xlsm,.xls,.xlsb,.csv" class="hidden">
+</header>
+
+<!-- ======================= LANDING ======================= -->
+<section id="landing">
+  <div class="drop" id="dropZone">
+    <h2>Open your lineage workbook</h2>
+    <p>Choose the Excel file that lists which reports use which cubes, and which cubes read from other cubes.</p>
+    <div class="actions">
+      <button class="primary" id="btnOpen2">Choose Excel file</button>
+      <button id="btnSample">Try the sample data</button>
+    </div>
+    <p class="small">…or drop the file anywhere on this box.</p>
+    <p class="small">The file is read inside this browser. Nothing is uploaded anywhere.</p>
+  </div>
+</section>
+
+<!-- ======================= MAPPING ======================= -->
+<section id="mapping" class="hidden">
+  <h2>Which columns hold what?</h2>
+  <div class="muted">I've guessed from the headers — check each one. A cube is identified by Server + Database + Cube together. If your sheet has no server or database column, leave it as “(not in sheet)”. Both link types can come from the same sheet.</div>
+  <div class="cards">
+    <div class="card" id="cardReport">
+      <h3><input type="checkbox" id="useReport" checked> Report → cube links</h3>
+      <div class="muted small">Each row: a report uses a cube.</div>
+      <div class="grid" id="gridReport"></div>
+      <div class="preview" id="prevReport"></div>
+    </div>
+    <div class="card" id="cardDep">
+      <h3><input type="checkbox" id="useDep" checked> Cube → source cube links</h3>
+      <div class="muted small">Each row: a cube reads from a source cube.</div>
+      <div class="grid" id="gridDep"></div>
+      <div class="preview" id="prevDep"></div>
+    </div>
+  </div>
+  <div class="mapbar">
+    <button class="primary" id="btnBuild">Build lineage</button>
+    <button id="btnCancelMap" class="ghost">Back</button>
+    <span class="err" id="mapErr"></span>
+  </div>
+</section>
+
+<!-- ======================= EXPLORER ======================= -->
+<section id="explorer" class="hidden">
+  <aside>
+    <div class="side-top">
+      <div class="tabs">
+        <button data-tab="cube" class="on" id="tabCube">Cubes</button>
+        <button data-tab="report" id="tabReport">Reports</button>
+      </div>
+      <input type="search" id="search" placeholder="Search name, server or database">
+      <div style="display:flex;gap:6px">
+        <select id="listFilter" style="flex:1">
+          <option value="all">All cubes</option>
+          <option value="used">Used by reports</option>
+          <option value="feeds">Feeds other cubes only</option>
+          <option value="unused">Unused</option>
+          <option value="cycle">In a circular reference</option>
+        </select>
+        <select id="listSort" title="Sort">
+          <option value="name">A–Z</option>
+          <option value="impact">Most impact</option>
+        </select>
+      </div>
+    </div>
+    <div class="list" id="list"></div>
+  </aside>
+
+  <div class="stage">
+    <div class="toolbar">
+      <label title="Cubes this one reads from"><input type="checkbox" id="optUp" checked> Reads from</label>
+      <label title="Cubes that read from this one"><input type="checkbox" id="optDown" checked> Read by</label>
+      <label>Reports
+        <select id="optReports">
+          <option value="none">Hide</option>
+          <option value="direct">Direct only</option>
+          <option value="impact" selected>Direct + downstream</option>
+          <option value="all">Every cube shown</option>
+        </select>
+      </label>
+      <label>Levels
+        <select id="optDepth">
+          <option value="1">1</option><option value="2">2</option><option value="3">3</option>
+          <option value="999" selected>All</option>
+        </select>
+      </label>
+      <span class="sep"></span>
+      <button id="btnFit" title="Fit to screen">Fit</button>
+      <button id="btnPng" title="Download picture">PNG</button>
+    </div>
+    <div id="cy"></div>
+    <div class="empty-graph" id="emptyGraph">Pick a cube or report on the left.<br>Click a box to see its details, double-click to make it the centre.</div>
+    <div class="legend">
+      <span><i class="sw"></i>Cube</span>
+      <span><i class="sw r"></i>Report</span>
+      <span><i class="sw c"></i>Circular reference</span>
+      <span><i class="sw u"></i>Unused cube</span>
+      <span class="flow">Arrows follow the data: source → cube → report</span>
+    </div>
+  </div>
+
+  <aside class="right"><div class="details" id="details"></div></aside>
+</section>
+
+<!-- ======================= OVERVIEW ======================= -->
+<section id="overview" class="hidden">
+  <div class="kpis" id="kpis"></div>
+  <div class="notes" id="dataNotes"></div>
+  <div class="ov-head">
+    <div class="tabs" style="width:260px">
+      <button data-ov="cube" class="on">Cubes</button>
+      <button data-ov="report">Reports</button>
+    </div>
+    <input type="search" id="ovSearch" placeholder="Filter…" style="width:240px">
+    <span class="spacer" style="flex:1"></span>
+    <button id="btnCsv">Export CSV</button>
+  </div>
+  <table class="data" id="ovTable"></table>
+</section>
+
+<div class="toast hidden" id="toast"></div>
+
+<script>/*__LIB_XLSX__*/</script>
+<script>/*__LIB_CYTOSCAPE__*/</script>
+<script>/*__LIB_CYTOSCAPE_DAGRE__*/</script>
+<script>
+"use strict";
+const SAMPLE = /*__SAMPLE__*/null;
+
+/* ============================ helpers ============================ */
+const $ = (id) => document.getElementById(id);
+const esc = (s) => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+/* Same cleaning rule as the SQL function lineage.fn_Clean and the Python loader */
+const clean = (v) => v == null ? "" : String(v).replace(/[\t\n\r ]/g, " ").replace(/^ +| +$/g, "");
+const norm = (v) => clean(v).replace(/ +/g, " ").toLowerCase();
+const cubeKey = (s, d, c) => [clean(s), clean(d), clean(c)].map(x => x.toLowerCase()).join("␟");
+const store = {
+  get(k){ try { return JSON.parse(localStorage.getItem(k)); } catch(e){ return null; } },
+  set(k,v){ try { localStorage.setItem(k, JSON.stringify(v)); } catch(e){} }
+};
+function toast(msg, ms=3500){ const t=$("toast"); t.textContent=msg; t.classList.remove("hidden"); clearTimeout(toast._t); toast._t=setTimeout(()=>t.classList.add("hidden"), ms); }
+
+/* ============================ state ============================ */
+const S = {
+  wb:null, fileName:"", sheets:{}, mapping:null, model:null,
+  tab:"cube", focus:null, selected:null, extra:new Set(), view:"explorer",
+  ovTab:"cube", ovSort:{col:null, dir:1}, cy:null
+};
+
+/* ============================ loading files ============================ */
+function openFile(file){
+  const reader = new FileReader();
+  reader.onload = (e) => {
+    try {
+      const wb = XLSX.read(new Uint8Array(e.target.result), {type:"array", cellDates:false});
+      useWorkbook(wb, file.name);
+    } catch(err){ alert("Could not read that file as a spreadsheet:\n" + err.message); }
+  };
+  reader.readAsArrayBuffer(file);
+}
+
+function useWorkbook(wb, name){
+  S.wb = wb; S.fileName = name; S.sheets = {};
+  for (const sn of wb.SheetNames){
+    const aoa = XLSX.utils.sheet_to_json(wb.Sheets[sn], {header:1, defval:null, raw:false, blankrows:false});
+    // header = first row with at least two filled cells
+    let h = aoa.findIndex(r => r && r.filter(v => clean(v) !== "").length >= 2);
+    if (h < 0) continue;
+    const headers = aoa[h].map((v,i) => clean(v) || `Column ${i+1}`);
+    S.sheets[sn] = {headers, rows: aoa.slice(h+1)};
+  }
+  if (!Object.keys(S.sheets).length){ alert("No sheet in this workbook has a header row."); return; }
+  $("fileName").textContent = name;
+  const sig = "cubeLineage.mapping." + Object.entries(S.sheets).map(([k,v]) => k + ":" + v.headers.join("|")).join("||");
+  S.mappingKey = sig;
+  showMapping(store.get(sig) || detectMapping());
+}
+
+/* ============================ column mapping ============================ */
+const FIELDS = {
+  report: [
+    ["report","Report",true], ["server","Server",false], ["database","Database",false], ["cube","Cube",true]],
+  dep: [
+    ["server","Server",false], ["database","Database",false], ["cube","Cube",true],
+    ["source_server","Source server",false], ["source_database","Source database",false], ["source_cube","Source cube",true]]
+};
+const ALIASES = {
+  report:["report","report name","reportname","report_name","report title"],
+  server:["server","cube server","server name","servername","ssas server","instance"],
+  database:["database","cube database","database name","db","catalog","ssas database"],
+  cube:["cube","cube name","cubename","cube_name","model"],
+  source_server:["source server","src server","source server name","referenced server","parent server"],
+  source_database:["source database","source db","src database","referenced database","parent database","source catalog"],
+  source_cube:["source cube","source cube name","src cube","referenced cube","parent cube","source model","reads from"]
+};
+function findCol(headers, field){
+  const hs = headers.map(norm);
+  for (const a of ALIASES[field]){ const i = hs.indexOf(a); if (i >= 0) return headers[i]; }
+  return "";
+}
+function detectMapping(){
+  const names = Object.keys(S.sheets);
+  const has = (sn, f) => !!findCol(S.sheets[sn].headers, f);
+  const repSheet = names.find(sn => has(sn,"report") && has(sn,"cube") && !has(sn,"source_cube"))
+                || names.find(sn => has(sn,"report") && has(sn,"cube")) || names[0];
+  const depSheet = names.find(sn => has(sn,"source_cube") && has(sn,"cube") && !has(sn,"report"))
+                || names.find(sn => has(sn,"source_cube")) || names[0];
+  const m = {report:{use:true, sheet:repSheet, cols:{}}, dep:{use:true, sheet:depSheet, cols:{}}};
+  for (const [f] of FIELDS.report) m.report.cols[f] = findCol(S.sheets[repSheet].headers, f);
+  for (const [f] of FIELDS.dep) m.dep.cols[f] = findCol(S.sheets[depSheet].headers, f);
+  m.report.use = !!(m.report.cols.report && m.report.cols.cube);
+  m.dep.use = !!(m.dep.cols.cube && m.dep.cols.source_cube);
+  if (!m.report.use && !m.dep.use) m.report.use = true;
+  return m;
+}
+
+function showMapping(m){
+  S.mapping = JSON.parse(JSON.stringify(m));
+  show("mapping");
+  for (const kind of ["report","dep"]) renderMapCard(kind);
+}
+function renderMapCard(kind){
+  const m = S.mapping[kind];
+  if (!S.sheets[m.sheet]) m.sheet = Object.keys(S.sheets)[0];
+  const grid = $(kind === "report" ? "gridReport" : "gridDep");
+  const sheet = S.sheets[m.sheet];
+  $(kind === "report" ? "useReport" : "useDep").checked = m.use;
+  let html = `<label>Sheet</label><select data-kind="${kind}" data-f="__sheet">` +
+    Object.keys(S.sheets).map(sn => `<option ${sn===m.sheet?"selected":""}>${esc(sn)}</option>`).join("") + `</select>`;
+  for (const [f, label, req] of FIELDS[kind]){
+    const cur = m.cols[f] || "";
+    const valid = !cur || sheet.headers.includes(cur);
+    if (!valid) m.cols[f] = "";
+    html += `<label>${esc(label)} ${req ? "<b>*</b>" : ""}</label><select data-kind="${kind}" data-f="${f}">` +
+      `<option value="">${req ? "— choose —" : "(not in sheet)"}</option>` +
+      sheet.headers.map(h => `<option ${h===m.cols[f]?"selected":""}>${esc(h)}</option>`).join("") + `</select>`;
+  }
+  grid.innerHTML = html;
+  grid.querySelectorAll("select").forEach(sel => sel.onchange = () => {
+    const f = sel.dataset.f;
+    if (f === "__sheet"){
+      m.sheet = sel.value;
+      for (const [ff] of FIELDS[kind]) m.cols[ff] = findCol(S.sheets[m.sheet].headers, ff);
+    } else m.cols[f] = sel.value;
+    renderMapCard(kind);
+  });
+  // preview
+  const mapped = new Set(Object.values(m.cols).filter(Boolean));
+  const rows = sheet.rows.slice(0, 6);
+  $(kind === "report" ? "prevReport" : "prevDep").innerHTML =
+    `<table><tr>${sheet.headers.map(h => `<th class="${mapped.has(h)?"mapped":""}">${esc(h)}</th>`).join("")}</tr>` +
+    rows.map(r => `<tr>${sheet.headers.map((h,i) => `<td class="${mapped.has(h)?"mapped":""}">${esc(r[i] ?? "")}</td>`).join("")}</tr>`).join("") +
+    `</table>`;
+  $(kind === "report" ? "cardReport" : "cardDep").style.opacity = m.use ? 1 : .55;
+}
+
+function extractRows(kind){
+  const m = S.mapping[kind];
+  const sheet = S.sheets[m.sheet];
+  const idx = {};
+  for (const [f] of FIELDS[kind]) idx[f] = m.cols[f] ? sheet.headers.indexOf(m.cols[f]) : -1;
+  const get = (r, f) => idx[f] >= 0 ? r[idx[f]] : null;
+  return sheet.rows.map(r => FIELDS[kind].map(([f]) => get(r, f)));
+}
+
+/* ============================ model ============================ */
+function buildModel(reportRows, depRows){
+  const M = {
+    cubes:new Map(), reports:new Map(),
+    readsFrom:new Map(), readBy:new Map(), reportsOf:new Map(), cubesOf:new Map(),
+    notes:{skippedReport:0, skippedDep:0, dupReport:0, dupDep:0, selfRefs:0, rawReport:0, rawDep:0}
+  };
+  const addCube = (s, d, c) => {
+    const k = cubeKey(s, d, c);
+    if (!M.cubes.has(k)) M.cubes.set(k, {key:k, server:clean(s), database:clean(d), name:clean(c)});
+    return k;
+  };
+  const addTo = (map, k, v) => { if (!map.has(k)) map.set(k, new Set()); const s = map.get(k); const had = s.has(v); s.add(v); return !had; };
+
+  for (const [r, s, d, c] of reportRows){
+    if (clean(r) === "" && clean(c) === "" && clean(s) === "" && clean(d) === "") continue;
+    M.notes.rawReport++;
+    if (clean(r) === "") continue;                       // normal in a single-sheet layout (cube-link rows)
+    if (clean(c) === ""){ M.notes.skippedReport++; continue; }
+    const ck = addCube(s, d, c);
+    const rk = clean(r).toLowerCase();
+    if (!M.reports.has(rk)) M.reports.set(rk, {key:rk, name:clean(r)});
+    const isNew = addTo(M.reportsOf, ck, rk); addTo(M.cubesOf, rk, ck);
+    if (!isNew) M.notes.dupReport++;
+  }
+  for (const [s, d, c, ss, sd, sc] of depRows){
+    if ([s,d,c,ss,sd,sc].every(v => clean(v) === "")) continue;
+    M.notes.rawDep++;
+    if (clean(sc) === "") continue;                      // no source: normal in a single-sheet layout
+    if (clean(c) === ""){ M.notes.skippedDep++; continue; }
+    const k = cubeKey(s, d, c), src = cubeKey(ss, sd, sc);
+    if (k === src){ M.notes.selfRefs++; continue; }
+    addCube(s, d, c); addCube(ss, sd, sc);
+    const isNew = addTo(M.readsFrom, k, src); addTo(M.readBy, src, k);
+    if (!isNew) M.notes.dupDep++;
+  }
+
+  // circular references: strongly connected components (iterative Tarjan)
+  M.inCycle = new Set(); M.comp = new Map();
+  let index = 0, compId = 0; const idx = new Map(), low = new Map(), onStack = new Set(), stack = [];
+  for (const start of M.cubes.keys()){
+    if (idx.has(start)) continue;
+    const work = [[start, 0]];
+    idx.set(start, index); low.set(start, index); index++; stack.push(start); onStack.add(start);
+    while (work.length){
+      const top = work[work.length - 1]; const [v, i] = top;
+      const nbrs = [...(M.readsFrom.get(v) || [])];
+      if (i < nbrs.length){
+        top[1]++;
+        const w = nbrs[i];
+        if (!idx.has(w)){ idx.set(w, index); low.set(w, index); index++; stack.push(w); onStack.add(w); work.push([w, 0]); }
+        else if (onStack.has(w)) low.set(v, Math.min(low.get(v), idx.get(w)));
+      } else {
+        work.pop();
+        if (work.length){ const p = work[work.length-1][0]; low.set(p, Math.min(low.get(p), low.get(v))); }
+        if (low.get(v) === idx.get(v)){
+          const members = []; let w;
+          do { w = stack.pop(); onStack.delete(w); members.push(w); } while (w !== v);
+          for (const x of members) M.comp.set(x, compId);
+          if (members.length > 1) members.forEach(x => M.inCycle.add(x));
+          compId++;
+        }
+      }
+    }
+  }
+
+  // per-cube numbers (same definitions as the SQL view lineage.vCubeSummary)
+  M.stats = new Map();
+  for (const k of M.cubes.keys()){
+    const up = walk(M, k, M.readsFrom, 999), down = walk(M, k, M.readBy, 999);
+    up.delete(k); down.delete(k);
+    const impacted = new Set(M.reportsOf.get(k) || []);
+    for (const d of down.keys()) for (const r of (M.reportsOf.get(d) || [])) impacted.add(r);
+    const st = {
+      directUp:(M.readsFrom.get(k)||new Set()).size, totalUp:up.size,
+      directDown:(M.readBy.get(k)||new Set()).size, totalDown:down.size,
+      directReports:(M.reportsOf.get(k)||new Set()).size, impactedReports:impacted.size,
+      inCycle:M.inCycle.has(k), up, down, impacted
+    };
+    st.status = st.directReports === 0 && st.directDown === 0 ? "Unused"
+              : st.directReports === 0 ? "Feeds other cubes only" : "Used by reports";
+    M.stats.set(k, st);
+  }
+  M.reportStats = new Map();
+  for (const [rk, cubes] of M.cubesOf){
+    const all = new Map(); for (const c of cubes) all.set(c, 0);
+    for (const c of cubes) for (const [u, d] of walk(M, c, M.readsFrom, 999)) if (!all.has(u) || all.get(u) > d) all.set(u, d);
+    M.reportStats.set(rk, {direct:cubes.size, total:all.size, all});
+  }
+  // same cube name on more than one server / database
+  const byName = new Map();
+  for (const c of M.cubes.values()){ const n = c.name.toLowerCase(); byName.set(n, (byName.get(n)||0) + 1); }
+  M.notes.sameName = [...byName].filter(([,n]) => n > 1).map(([n]) => [...M.cubes.values()].find(c => c.name.toLowerCase() === n).name);
+  M.notes.cycleGroups = new Map();
+  for (const k of M.inCycle){ const g = M.comp.get(k); if (!M.notes.cycleGroups.has(g)) M.notes.cycleGroups.set(g, []); M.notes.cycleGroups.get(g).push(k); }
+  return M;
+}
+
+/* breadth-first walk: Map(node -> shortest distance). Start is included only when it sits on a cycle. */
+function walk(M, start, adj, maxDepth){
+  const seen = new Map(); let frontier = [start], depth = 0;
+  while (frontier.length && depth < maxDepth){
+    depth++; const next = [];
+    for (const n of frontier) for (const m of (adj.get(n) || [])) if (!seen.has(m)){ seen.set(m, depth); next.push(m); }
+    frontier = next;
+  }
+  return seen;
+}
+
+/* ============================ build button ============================ */
+$("btnBuild").onclick = () => {
+  const m = S.mapping;
+  m.report.use = $("useReport").checked; m.dep.use = $("useDep").checked;
+  const errs = [];
+  if (!m.report.use && !m.dep.use) errs.push("Tick at least one of the two link types.");
+  if (m.report.use && (!m.report.cols.report || !m.report.cols.cube)) errs.push("Report links need the Report and Cube columns.");
+  if (m.dep.use && (!m.dep.cols.cube || !m.dep.cols.source_cube)) errs.push("Cube links need the Cube and Source cube columns.");
+  $("mapErr").textContent = errs.join(" ");
+  if (errs.length) return;
+  store.set(S.mappingKey, m);
+  const model = buildModel(m.report.use ? extractRows("report") : [], m.dep.use ? extractRows("dep") : []);
+  if (!model.cubes.size){ $("mapErr").textContent = "No cubes found with this mapping — check the columns."; return; }
+  S.model = model; S.focus = null; S.selected = null; S.extra = new Set();
+  $("viewSwitch").classList.remove("hidden"); $("btnMapping").classList.remove("hidden");
+  setView("explorer");
+  renderList();
+  // start on the cube with the most impact so the first screen shows something useful
+  const first = [...model.stats].sort((a,b) => (b[1].totalDown + b[1].impactedReports) - (a[1].totalDown + a[1].impactedReports))[0];
+  setFocus("cube", first[0]);
+  toast(`${model.cubes.size} cubes, ${model.reports.size} reports, ` +
+        `${[...model.reportsOf.values()].reduce((a,s)=>a+s.size,0)} report links, ` +
+        `${[...model.readsFrom.values()].reduce((a,s)=>a+s.size,0)} cube links loaded`);
+};
+$("useReport").onchange = () => { S.mapping.report.use = $("useReport").checked; renderMapCard("report"); };
+$("useDep").onchange = () => { S.mapping.dep.use = $("useDep").checked; renderMapCard("dep"); };
+$("btnCancelMap").onclick = () => S.model ? setView(S.view === "overview" ? "overview" : "explorer") : show("landing");
+$("btnMapping").onclick = () => showMapping(S.mapping);
+
+/* ============================ views ============================ */
+function show(id){
+  for (const s of ["landing","mapping","explorer","overview"]) $(s).classList.toggle("hidden", s !== id);
+}
+function setView(v){
+  S.view = v; show(v);
+  document.querySelectorAll("#viewSwitch button").forEach(b => b.classList.toggle("on", b.dataset.view === v));
+  if (v === "explorer" && S.cy){ S.cy.resize(); fitGraph(); }
+  if (v === "overview") renderOverview();
+}
+document.querySelectorAll("#viewSwitch button").forEach(b => b.onclick = () => setView(b.dataset.view));
+
+/* ============================ list ============================ */
+function cubeTitle(c){ return c.name; }
+function cubeSub(c){ return [c.server, c.database].filter(Boolean).join(" / ") || "—"; }
+
+function renderList(){
+  const M = S.model, q = norm($("search").value), filt = $("listFilter").value, sort = $("listSort").value;
+  $("tabCube").textContent = `Cubes (${M.cubes.size})`;
+  $("tabReport").textContent = `Reports (${M.reports.size})`;
+  $("listFilter").disabled = S.tab !== "cube";
+  let html = "";
+  if (S.tab === "cube"){
+    let items = [...M.cubes.values()].filter(c => !q || norm(c.name + " " + c.server + " " + c.database).includes(q));
+    items = items.filter(c => {
+      const st = M.stats.get(c.key);
+      return filt === "all" || (filt === "used" && st.status === "Used by reports") || (filt === "feeds" && st.status === "Feeds other cubes only")
+          || (filt === "unused" && st.status === "Unused") || (filt === "cycle" && st.inCycle);
+    });
+    items.sort(sort === "impact"
+      ? (a,b) => (M.stats.get(b.key).impactedReports - M.stats.get(a.key).impactedReports) || (M.stats.get(b.key).totalDown - M.stats.get(a.key).totalDown) || a.name.localeCompare(b.name)
+      : (a,b) => a.name.localeCompare(b.name) || cubeSub(a).localeCompare(cubeSub(b)));
+    for (const c of items){
+      const st = M.stats.get(c.key);
+      const on = S.focus && S.focus.type === "cube" && S.focus.key === c.key;
+      html += `<div class="item ${on?"on":""}" data-type="cube" data-key="${esc(c.key)}"><i class="dot"></i><div>
+        <div class="name">${esc(c.name)}${st.inCycle ? '<span class="badge warn">cycle</span>' : ""}${st.status === "Unused" ? '<span class="badge grey">unused</span>' : ""}</div>
+        <div class="sub">${esc(cubeSub(c))}</div>
+        <div class="counts">reads ${st.directUp} · read by ${st.directDown} · ${st.directReports} report${st.directReports===1?"":"s"}</div></div></div>`;
+    }
+    if (!items.length) html = `<div class="item muted">No cubes match.</div>`;
+  } else {
+    let items = [...M.reports.values()].filter(r => !q || norm(r.name).includes(q));
+    items.sort(sort === "impact" ? (a,b) => M.reportStats.get(b.key).total - M.reportStats.get(a.key).total || a.name.localeCompare(b.name)
+                                 : (a,b) => a.name.localeCompare(b.name));
+    for (const r of items){
+      const st = M.reportStats.get(r.key);
+      const on = S.focus && S.focus.type === "report" && S.focus.key === r.key;
+      html += `<div class="item ${on?"on":""}" data-type="report" data-key="${esc(r.key)}"><i class="dot r"></i><div>
+        <div class="name">${esc(r.name)}</div>
+        <div class="counts">${st.direct} cube${st.direct===1?"":"s"} directly · ${st.total} including upstream</div></div></div>`;
+    }
+    if (!items.length) html = `<div class="item muted">No reports match.</div>`;
+  }
+  $("list").innerHTML = html;
+  $("list").querySelectorAll(".item[data-key]").forEach(el => el.onclick = () => setFocus(el.dataset.type, el.dataset.key));
+}
+document.querySelectorAll("aside .tabs button").forEach(b => b.onclick = () => {
+  S.tab = b.dataset.tab;
+  document.querySelectorAll("aside .tabs button").forEach(x => x.classList.toggle("on", x === b));
+  renderList();
+});
+["search","listFilter","listSort"].forEach(id => $(id).addEventListener("input", renderList));
+
+/* ============================ focus & graph ============================ */
+function setFocus(type, key){
+  S.focus = {type, key}; S.selected = {type, key}; S.extra = new Set();
+  if (S.tab !== type){ S.tab = type; document.querySelectorAll("aside .tabs button").forEach(x => x.classList.toggle("on", x.dataset.tab === type)); }
+  $("optDown").disabled = type === "report";
+  $("optDown").parentElement.title = type === "report" ? "Reports have nothing downstream" : "Cubes that read from this one";
+  renderList(); renderGraph(true); renderDetails();
+  if (S.view !== "explorer") setView("explorer");
+}
+
+const nid = (type, key) => (type === "cube" ? "c:" : "r:") + key;
+
+function visibleSet(){
+  const M = S.model, f = S.focus, depth = +$("optDepth").value;
+  const cubes = new Set(), reports = new Set();
+  const up = $("optUp").checked, down = $("optDown").checked && f.type === "cube", rmode = $("optReports").value;
+  let downstream = new Set();
+  if (f.type === "cube"){
+    cubes.add(f.key);
+    if (up) for (const k of walk(M, f.key, M.readsFrom, depth).keys()) cubes.add(k);
+    if (down){ downstream = new Set(walk(M, f.key, M.readBy, depth).keys()); downstream.forEach(k => cubes.add(k)); }
+    const src = rmode === "direct" ? [f.key] : rmode === "impact" ? [f.key, ...downstream] : rmode === "all" ? [...cubes] : [];
+    for (const c of src) for (const r of (M.reportsOf.get(c) || [])) reports.add(r);
+  } else {
+    reports.add(f.key);
+    const direct = M.cubesOf.get(f.key) || new Set();
+    direct.forEach(c => cubes.add(c));
+    if (up && depth > 0) for (const c of direct) for (const k of walk(M, c, M.readsFrom, depth).keys()) cubes.add(k);
+    if (rmode === "all") for (const c of cubes) for (const r of (M.reportsOf.get(c) || [])) reports.add(r);
+  }
+  // nodes added with "Expand"
+  for (const id of S.extra){ (id.startsWith("c:") ? cubes : reports).add(id.slice(2)); }
+  return {cubes, reports};
+}
+
+/* node size from its text (bold measured so the focus node fits too) */
+function nodeSize(label, isReport){
+  const ctx = nodeSize.ctx || (nodeSize.ctx = document.createElement("canvas").getContext("2d"));
+  ctx.font = "bold 12px Segoe UI, system-ui, sans-serif";
+  let lines = 0, w = 0;
+  for (const line of label.split("\n")){
+    const lw = ctx.measureText(line).width;
+    lines += Math.max(1, Math.ceil(lw / 240)); w = Math.max(w, Math.min(lw, 240));
+  }
+  return {w: Math.round(w + (isReport ? 36 : 24)), h: Math.round(lines * 15 + 16)};
+}
+
+function graphElements(){
+  const M = S.model, {cubes, reports} = visibleSet(), els = [];
+  for (const k of cubes){
+    const c = M.cubes.get(k), st = M.stats.get(k);
+    const cls = ["cube"]; if (st.inCycle) cls.push("cycle"); if (st.status === "Unused") cls.push("unused");
+    if (S.focus.type === "cube" && S.focus.key === k) cls.push("focus");
+    const label = c.name + "\n" + cubeSub(c);
+    els.push({group:"nodes", data:{id:nid("cube", k), type:"cube", key:k, label, ...nodeSize(label, false)}, classes:cls.join(" ")});
+  }
+  for (const k of reports){
+    const r = M.reports.get(k); const cls = ["report"];
+    if (S.focus.type === "report" && S.focus.key === k) cls.push("focus");
+    els.push({group:"nodes", data:{id:nid("report", k), type:"report", key:k, label:r.name, ...nodeSize(r.name, true)}, classes:cls.join(" ")});
+  }
+  // edges follow the data: source cube -> cube -> report
+  for (const k of cubes) for (const src of (M.readsFrom.get(k) || [])) if (cubes.has(src)){
+    const cyc = M.inCycle.has(k) && M.comp.get(k) === M.comp.get(src);
+    els.push({group:"edges", data:{id:"e:" + src + "→" + k, source:nid("cube", src), target:nid("cube", k)}, classes:cyc ? "cycle" : ""});
+  }
+  for (const r of reports) for (const c of (M.cubesOf.get(r) || [])) if (cubes.has(c))
+    els.push({group:"edges", data:{id:"e:" + c + "→r:" + r, source:nid("cube", c), target:nid("report", r)}, classes:"toreport"});
+  return els;
+}
+
+function cssVar(n){ return getComputedStyle(document.documentElement).getPropertyValue(n).trim(); }
+
+function ensureCy(){
+  if (S.cy) return S.cy;
+  if (window.cytoscapeDagre && !ensureCy._reg){ cytoscape.use(cytoscapeDagre); ensureCy._reg = true; }
+  const v = (n) => cssVar(n);
+  S.cy = cytoscape({
+    container: $("cy"), minZoom: 0.1, maxZoom: 3,
+    style: [
+      {selector:"node", style:{
+        "shape":"round-rectangle", "label":"data(label)", "text-wrap":"wrap", "text-max-width":"240px",
+        "text-valign":"center", "text-halign":"center", "font-size":"12px", "font-family":"Segoe UI, system-ui, sans-serif",
+        "width":"data(w)", "height":"data(h)", "color":v("--ink"),
+        "background-color":v("--cube-fill"), "border-width":2, "border-color":v("--cube")}},
+      {selector:"node.report", style:{"shape":"round-tag", "background-color":v("--report-fill"), "border-color":v("--report")}},
+      {selector:"node.unused", style:{"border-style":"dashed", "border-color":v("--grey")}},
+      {selector:"node.cycle", style:{"border-color":v("--warn"), "background-color":v("--warn-soft")}},
+      {selector:"node.focus", style:{"border-width":4, "font-weight":"bold"}},
+      {selector:"node:selected", style:{"overlay-color":v("--accent"), "overlay-opacity":0.12, "overlay-padding":6}},
+      {selector:"edge", style:{
+        "width":1.6, "line-color":v("--grey"), "target-arrow-color":v("--grey"), "target-arrow-shape":"triangle",
+        "curve-style":"bezier", "arrow-scale":0.9}},
+      {selector:"edge.toreport", style:{"line-color":v("--report"), "target-arrow-color":v("--report"), "line-style":"solid", "opacity":0.7}},
+      {selector:"edge.cycle", style:{"line-color":v("--warn"), "target-arrow-color":v("--warn"), "line-style":"dashed", "width":2.2}},
+      {selector:".faded", style:{"opacity":0.25}}
+    ]
+  });
+  let lastTap = {id:null, t:0};
+  S.cy.on("tap", "node", (e) => {
+    const d = e.target.data(), now = Date.now();
+    if (lastTap.id === d.id && now - lastTap.t < 350){ setFocus(d.type, d.key); lastTap = {id:null, t:0}; return; }
+    lastTap = {id:d.id, t:now};
+    S.selected = {type:d.type, key:d.key}; renderDetails(); highlight(d.id);
+  });
+  S.cy.on("tap", (e) => { if (e.target === S.cy){ S.selected = S.focus; renderDetails(); highlight(null); } });
+  return S.cy;
+}
+
+function highlight(id){
+  const cy = S.cy; cy.elements().removeClass("faded");
+  if (!id) return;
+  const n = cy.getElementById(id); if (n.empty()) return;
+  const keep = n.closedNeighborhood();
+  cy.elements().not(keep).addClass("faded");
+}
+
+function fitGraph(){ const cy = S.cy; cy.fit(undefined, 40); if (cy.zoom() > 1.3){ cy.zoom(1.3); cy.center(); } }
+
+function renderGraph(refit){
+  const cy = ensureCy();
+  const els = graphElements();
+  cy.elements().remove(); cy.add(els);
+  $("emptyGraph").classList.toggle("hidden", els.length > 0);
+  const layout = cy.layout(window.cytoscapeDagre
+    ? {name:"dagre", rankDir:"LR", nodeSep:18, rankSep:90, edgeSep:10, animate:false, fit:true, padding:40}
+    : {name:"breadthfirst", directed:true, padding:40});
+  layout.run();
+  if (refit !== false) fitGraph();
+  const fid = nid(S.focus.type, S.focus.key); cy.getElementById(fid).select();
+}
+["optUp","optDown","optReports","optDepth"].forEach(id => $(id).addEventListener("change", () => { if (S.focus) renderGraph(true); }));
+$("btnFit").onclick = () => S.cy && fitGraph();
+$("btnPng").onclick = () => {
+  if (!S.cy) return;
+  const uri = S.cy.png({full:true, scale:2, bg:cssVar("--bg") || "#ffffff"});
+  const a = document.createElement("a"); a.href = uri; a.download = "cube-lineage.png"; a.click();
+};
+
+/* ============================ details panel ============================ */
+function depthLabel(d){ return d <= 1 ? "direct" : `${d} levels`; }
+const byDepth = (a,b) => (a.depth - b.depth) || byLabel(a,b);
+function linkList(items){
+  if (!items.length) return `<ul class="links"><li class="none">None</li></ul>`;
+  return `<ul class="links">` + items.map(it =>
+    `<li data-type="${it.type}" data-key="${esc(it.key)}" title="Click: centre on it"><span>${esc(it.label)}${it.sub ? `<br><span class="small muted">${esc(it.sub)}</span>` : ""}</span><span class="d">${esc(it.d || "")}</span></li>`
+  ).join("") + `</ul>`;
+}
+const cubeItem = (k, d, lbl) => { const c = S.model.cubes.get(k); return {type:"cube", key:k, label:c.name, sub:cubeSub(c), depth:d || 0, d:lbl != null ? lbl : d == null ? "" : depthLabel(d)}; };
+const reportItem = (k, d) => ({type:"report", key:k, label:S.model.reports.get(k).name, d:d || ""});
+const byLabel = (a,b) => a.label.localeCompare(b.label) || (a.sub||"").localeCompare(b.sub||"");
+
+function renderDetails(){
+  const M = S.model, sel = S.selected || S.focus, el = $("details");
+  if (!sel){ el.innerHTML = ""; return; }
+  let html = "";
+  if (sel.type === "cube"){
+    const c = M.cubes.get(sel.key), st = M.stats.get(sel.key);
+    const directUp = [...(M.readsFrom.get(sel.key) || [])].map(k => cubeItem(k)).sort(byLabel);
+    const directDown = [...(M.readBy.get(sel.key) || [])].map(k => cubeItem(k)).sort(byLabel);
+    const reps = [...(M.reportsOf.get(sel.key) || [])].map(k => reportItem(k)).sort(byLabel);
+    const allUp = [...st.up].map(([k,d]) => cubeItem(k,d)).sort(byDepth);
+    const allDown = [...st.down].map(([k,d]) => cubeItem(k,d)).sort(byDepth);
+    const direct = M.reportsOf.get(sel.key) || new Set();
+    const viaReports = [...st.impacted].filter(r => !direct.has(r)).map(r => {
+      const via = [...(M.cubesOf.get(r) || [])].filter(x => st.down.has(x)).map(x => M.cubes.get(x).name);
+      return reportItem(r, "via " + via.join(", "));
+    }).sort(byLabel);
+    const badge = st.status === "Unused" ? '<span class="badge grey">Unused</span>' : st.status === "Feeds other cubes only" ? '<span class="badge">Feeds cubes only</span>' : '<span class="badge ok">Used by reports</span>';
+    html = `<div class="kind">Cube</div><h2>${esc(c.name)}</h2>
+      <div class="muted">${esc(c.server || "(no server)")} / ${esc(c.database || "(no database)")}</div>
+      <div style="margin-top:6px">${badge}${st.inCycle ? '<span class="badge warn">Circular reference</span>' : ""}</div>
+      <div class="stats">
+        <div class="stat"><div class="n">${st.directUp}<small> / ${st.totalUp}</small></div><div class="l">Reads from<br>direct / total</div></div>
+        <div class="stat"><div class="n">${st.directDown}<small> / ${st.totalDown}</small></div><div class="l">Read by<br>direct / total</div></div>
+        <div class="stat"><div class="n">${st.directReports}<small> / ${st.impactedReports}</small></div><div class="l">Reports<br>direct / impacted</div></div>
+      </div>
+      ${st.inCycle ? `<div class="note">This cube is part of a circular reference: following its sources eventually leads back to itself. Check whether that is intended.</div>` : ""}
+      <h4>Reads from (${directUp.length})</h4>${linkList(directUp)}
+      <h4>Read by (${directDown.length})</h4>${linkList(directDown)}
+      <h4>Used in reports (${reps.length})</h4>${linkList(reps)}
+      ${allUp.length > directUp.length ? `<details class="more"><summary>All upstream cubes (${allUp.length})</summary>${linkList(allUp)}</details>` : ""}
+      ${allDown.length > directDown.length ? `<details class="more"><summary>All downstream cubes (${allDown.length})</summary>${linkList(allDown)}</details>` : ""}
+      ${viaReports.length ? `<details class="more"><summary>Reports affected through other cubes (${viaReports.length})</summary>${linkList(viaReports)}</details>` : ""}`;
+  } else {
+    const r = M.reports.get(sel.key), st = M.reportStats.get(sel.key);
+    const direct = [...(M.cubesOf.get(sel.key) || [])].map(k => cubeItem(k)).sort(byLabel);
+    const upstream = [...st.all].filter(([,d]) => d > 0).map(([k,d]) => cubeItem(k, d, `${d} level${d > 1 ? "s" : ""} up`)).sort(byDepth);
+    const sharing = new Map();
+    for (const c of (M.cubesOf.get(sel.key) || [])) for (const o of (M.reportsOf.get(c) || [])) if (o !== sel.key){
+      if (!sharing.has(o)) sharing.set(o, []); sharing.get(o).push(M.cubes.get(c).name);
+    }
+    const share = [...sharing].map(([k, cs]) => reportItem(k, "shares " + cs.join(", "))).sort(byLabel);
+    html = `<div class="kind">Report</div><h2>${esc(r.name)}</h2>
+      <div class="stats">
+        <div class="stat"><div class="n">${st.direct}</div><div class="l">Cubes used<br>directly</div></div>
+        <div class="stat"><div class="n">${st.total - st.direct}</div><div class="l">Upstream<br>cubes</div></div>
+        <div class="stat"><div class="n">${st.total}</div><div class="l">Cubes it<br>depends on</div></div>
+      </div>
+      <h4>Uses cubes (${direct.length})</h4>${linkList(direct)}
+      <h4>Which read from (${upstream.length})</h4>${linkList(upstream)}
+      ${share.length ? `<details class="more"><summary>Other reports on the same cubes (${share.length})</summary>${linkList(share)}</details>` : ""}`;
+  }
+  const isFocus = S.focus && sel.type === S.focus.type && sel.key === S.focus.key;
+  html += `<div class="btnrow">
+      ${isFocus ? "" : `<button class="primary" id="btnFocusSel">Centre on this</button>`}
+      <button id="btnExpand" title="Add this item's direct neighbours to the picture">Expand on canvas</button>
+      ${S.extra.size ? `<button id="btnReset" class="ghost">Reset picture</button>` : ""}
+    </div>`;
+  el.innerHTML = html;
+  el.querySelectorAll(".links li[data-key]").forEach(li => li.onclick = () => setFocus(li.dataset.type, li.dataset.key));
+  if ($("btnFocusSel")) $("btnFocusSel").onclick = () => setFocus(sel.type, sel.key);
+  $("btnExpand").onclick = () => expand(sel);
+  if ($("btnReset")) $("btnReset").onclick = () => { S.extra = new Set(); renderGraph(true); renderDetails(); };
+}
+
+function expand(sel){
+  const M = S.model;
+  S.extra.add(nid(sel.type, sel.key));
+  if (sel.type === "cube"){
+    for (const k of (M.readsFrom.get(sel.key) || [])) S.extra.add(nid("cube", k));
+    for (const k of (M.readBy.get(sel.key) || [])) S.extra.add(nid("cube", k));
+    for (const r of (M.reportsOf.get(sel.key) || [])) S.extra.add(nid("report", r));
+  } else for (const c of (M.cubesOf.get(sel.key) || [])) S.extra.add(nid("cube", c));
+  renderGraph(true); renderDetails();
+  S.cy.getElementById(nid(sel.type, sel.key)).select();
+}
+
+/* ============================ overview ============================ */
+function cubeRows(){
+  const M = S.model;
+  return [...M.cubes.values()].map(c => { const st = M.stats.get(c.key); return {
+    _type:"cube", _key:c.key, Cube:c.name, Server:c.server, Database:c.database,
+    "Reads from (direct)":st.directUp, "Reads from (total)":st.totalUp,
+    "Read by (direct)":st.directDown, "Read by (total)":st.totalDown,
+    "Reports (direct)":st.directReports, "Reports (impacted)":st.impactedReports,
+    "Circular ref":st.inCycle ? "Yes" : "", Status:st.status }; });
+}
+function reportRows(){
+  const M = S.model;
+  return [...M.reports.values()].map(r => { const st = M.reportStats.get(r.key); return {
+    _type:"report", _key:r.key, Report:r.name, "Cubes (direct)":st.direct, "Cubes (incl. upstream)":st.total,
+    "Direct cubes":[...(M.cubesOf.get(r.key)||[])].map(k => M.cubes.get(k).name).sort().join(", ") }; });
+}
+function renderOverview(){
+  const M = S.model, n = M.notes;
+  const links = [...M.reportsOf.values()].reduce((a,s)=>a+s.size,0), deps = [...M.readsFrom.values()].reduce((a,s)=>a+s.size,0);
+  const unused = [...M.stats.values()].filter(s => s.status === "Unused").length;
+  $("kpis").innerHTML = [
+    [M.cubes.size,"Cubes"],[M.reports.size,"Reports"],[links,"Report → cube links"],[deps,"Cube → cube links"],
+    [M.inCycle.size,"Cubes in circular references"],[unused,"Unused cubes"]
+  ].map(([v,l]) => `<div class="kpi"><div class="n">${v}</div><div class="l">${l}</div></div>`).join("");
+  const notes = [];
+  if (n.dupReport + n.dupDep) notes.push(`${n.dupReport + n.dupDep} duplicate row(s) ignored (names are compared without case and surrounding spaces).`);
+  if (n.skippedReport) notes.push(`${n.skippedReport} report row(s) skipped because the report or cube name was blank.`);
+  if (n.skippedDep) notes.push(`${n.skippedDep} cube-link row(s) skipped because the cube name was blank.`);
+  if (n.selfRefs) notes.push(`${n.selfRefs} row(s) where a cube reads from itself were ignored.`);
+  for (const g of n.cycleGroups.values()) notes.push(`Circular reference between: ${g.map(k => M.cubes.get(k).name).sort().join(" ↔ ")}.`);
+  if (n.sameName.length) notes.push(`Same cube name on more than one server/database (kept apart): ${n.sameName.join(", ")}.`);
+  $("dataNotes").innerHTML = `<b>Data notes</b>` + (notes.length ? `<ul>${notes.map(x => `<li>${esc(x)}</li>`).join("")}</ul>` : `<div class="muted">No issues found.</div>`);
+  renderOvTable();
+}
+function renderOvTable(){
+  let rows = S.ovTab === "cube" ? cubeRows() : reportRows();
+  const q = norm($("ovSearch").value);
+  if (q) rows = rows.filter(r => norm(Object.entries(r).filter(([k]) => !k.startsWith("_")).map(([,v]) => v).join(" ")).includes(q));
+  const cols = Object.keys(rows[0] || (S.ovTab === "cube" ? cubeRows()[0] : reportRows()[0]) || {}).filter(k => !k.startsWith("_"));
+  const {col, dir} = S.ovSort;
+  if (col && cols.includes(col)) rows.sort((a,b) => (typeof a[col] === "number" ? a[col] - b[col] : String(a[col]).localeCompare(String(b[col]))) * dir);
+  const isNum = (c) => rows.length && typeof rows[0][c] === "number";
+  $("ovTable").innerHTML = `<tr>${cols.map(c => `<th data-col="${esc(c)}" class="${isNum(c)?"num":""}">${esc(c)}${col===c?(dir>0?" ▲":" ▼"):""}</th>`).join("")}</tr>` +
+    rows.map(r => `<tr>${cols.map((c,i) => i === 0
+      ? `<td><a data-type="${r._type}" data-key="${esc(r._key)}">${esc(r[c])}</a></td>`
+      : `<td class="${typeof r[c]==="number"?"num":""}">${esc(r[c])}</td>`).join("")}</tr>`).join("");
+  $("ovTable").querySelectorAll("th").forEach(th => th.onclick = () => {
+    const c = th.dataset.col; S.ovSort = {col:c, dir: S.ovSort.col === c ? -S.ovSort.dir : (isNum(c) ? -1 : 1)}; renderOvTable();
+  });
+  $("ovTable").querySelectorAll("a[data-key]").forEach(a => a.onclick = () => setFocus(a.dataset.type, a.dataset.key));
+  S._ovRows = rows; S._ovCols = cols;
+}
+document.querySelectorAll("[data-ov]").forEach(b => b.onclick = () => {
+  S.ovTab = b.dataset.ov; S.ovSort = {col:null, dir:1};
+  document.querySelectorAll("[data-ov]").forEach(x => x.classList.toggle("on", x === b)); renderOvTable();
+});
+$("ovSearch").addEventListener("input", renderOvTable);
+$("btnCsv").onclick = () => {
+  const cols = S._ovCols, q = (v) => `"${String(v ?? "").replace(/"/g, '""')}"`;
+  const csv = [cols.map(q).join(","), ...S._ovRows.map(r => cols.map(c => q(r[c])).join(","))].join("\r\n");
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(new Blob(["﻿" + csv], {type:"text/csv"}));
+  a.download = S.ovTab === "cube" ? "cube-summary.csv" : "report-summary.csv"; a.click();
+};
+
+/* ============================ file pickers & drop ============================ */
+$("btnOpen").onclick = $("btnOpen2").onclick = () => $("fileInput").click();
+$("fileInput").onchange = (e) => { if (e.target.files[0]) openFile(e.target.files[0]); e.target.value = ""; };
+const dz = $("dropZone");
+["dragenter","dragover"].forEach(ev => document.addEventListener(ev, e => { e.preventDefault(); dz.classList.add("over"); }));
+["dragleave","drop"].forEach(ev => document.addEventListener(ev, e => { e.preventDefault(); if (ev === "dragleave" && e.relatedTarget) return; dz.classList.remove("over"); }));
+document.addEventListener("drop", e => { const f = e.dataTransfer && e.dataTransfer.files[0]; if (f) openFile(f); });
+$("btnSample").onclick = () => {
+  const wb = XLSX.utils.book_new();
+  for (const [name, aoa] of Object.entries(SAMPLE)) XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet(aoa), name);
+  useWorkbook(wb, "Sample data (built in)");
+};
+if (!SAMPLE) $("btnSample").classList.add("hidden");
+
+/* test hook: lets the automated tests read the computed numbers */
+window.__lineage = { state: S, buildModel, summary(){
+  const M = S.model, out = {};
+  for (const [k, st] of M.stats) out[k] = {DirectUpstream:st.directUp, TotalUpstream:st.totalUp, DirectDownstream:st.directDown,
+    TotalDownstream:st.totalDown, DirectReports:st.directReports, ImpactedReports:st.impactedReports, InCycle:st.inCycle ? 1 : 0};
+  return out;
+}};
+</script>
+</body>
+</html>

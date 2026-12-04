@@ -1,0 +1,17 @@
+﻿Server,Database,Cube,Source Server,Source Database,Source Cube
+SSAS-PROD-02,Commercial,SalesPerformance,SSAS-PROD-01,Sales,Sales
+SSAS-PROD-02,Commercial,SalesPerformance,SSAS-PROD-01,Sales,Returns
+SSAS-PROD-02,Commercial,SalesPerformance,SSAS-PROD-02,Customer,Customer
+SSAS-PROD-02,SupplyChain,StockCover,SSAS-PROD-01,Inventory,Inventory
+SSAS-PROD-02,SupplyChain,StockCover,SSAS-PROD-01,Sales,Sales
+SSAS-FIN-01,Finance,Profitability,SSAS-FIN-01,Finance,GeneralLedger
+SSAS-FIN-01,Finance,Profitability,SSAS-FIN-01,Finance,Budget
+SSAS-FIN-01,Finance,Profitability,SSAS-PROD-02,Commercial,SalesPerformance
+SSAS-FIN-01,Executive,ExecutiveSummary,SSAS-FIN-01,Finance,Profitability
+SSAS-FIN-01,Executive,ExecutiveSummary,SSAS-PROD-02,SupplyChain,StockCover
+SSAS-FIN-01,Executive,ExecutiveSummary,SSAS-PROD-01,HR,Headcount
+SSAS-PROD-02,Forecast,DemandForecast,SSAS-PROD-02,SupplyChain,StockCover
+SSAS-PROD-02,Forecast,DemandForecast,SSAS-PROD-02,Forecast,ForecastAdjustments
+SSAS-PROD-02,Forecast,ForecastAdjustments,SSAS-PROD-02,Forecast,DemandForecast
+SSAS-PROD-01,Staging,Sales_Staging_OLD,SSAS-PROD-01,Sales,Sales
+SSAS-PROD-02,Commercial,SalesPerformance,SSAS-PROD-01,Sales,Sales

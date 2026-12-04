@@ -1,0 +1,37 @@
+{
+  "_comment": "Tells the loader where the data sits in your workbook. Header matching ignores case and extra spaces. Leave a Server/Database column as \"\" if your sheet does not have it.",
+
+  "layout": "two-sheet",
+
+  "two_sheet": {
+    "report_sheet": "ReportCube",
+    "report_columns": {
+      "report": "Report",
+      "server": "Server",
+      "database": "Database",
+      "cube": "Cube"
+    },
+    "dependency_sheet": "CubeDependency",
+    "dependency_columns": {
+      "server": "Server",
+      "database": "Database",
+      "cube": "Cube",
+      "source_server": "Source Server",
+      "source_database": "Source Database",
+      "source_cube": "Source Cube"
+    }
+  },
+
+  "flat": {
+    "sheet": "Flat (single sheet)",
+    "columns": {
+      "report": "Report",
+      "server": "Server",
+      "database": "Database",
+      "cube": "Cube",
+      "source_server": "Source Server",
+      "source_database": "Source Database",
+      "source_cube": "Source Cube"
+    }
+  }
+}

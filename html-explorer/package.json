@@ -1,0 +1,10 @@
+{
+  "name": "cube-lineage-explorer",
+  "private": true,
+  "description": "Libraries inlined into lineage-explorer.html by tools/build_explorer.py",
+  "dependencies": {
+    "cytoscape": "3.35.0",
+    "cytoscape-dagre": "4.1.0",
+    "xlsx": "0.18.5"
+  }
+}

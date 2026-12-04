@@ -1,0 +1,30 @@
+// =============================================================================
+// Measures for the Cube Lineage Power BI report.
+// Create them on the 'Cube' table (Modeling > New measure), one at a time.
+// Table names assume the names used in POWERBI_GUIDE.md.
+// =============================================================================
+
+// ---- counts for the selected cube (pre-calculated in lineage.vCubeSummary) ----
+Reads From (Direct)      = SUM ( 'Cube'[DirectUpstream] )
+Reads From (Total)       = SUM ( 'Cube'[TotalUpstream] )
+Read By (Direct)         = SUM ( 'Cube'[DirectDownstream] )
+Read By (Total)          = SUM ( 'Cube'[TotalDownstream] )
+Reports (Direct)         = SUM ( 'Cube'[DirectReports] )
+Reports (Impacted)       = SUM ( 'Cube'[ImpactedReports] )
+
+// ---- helpers used as visual-level filters (show a row only when a link exists) ----
+Lineage Links            = COUNTROWS ( 'Cube Lineage' )
+Lineage Depth            = MIN ( 'Cube Lineage'[Depth] )
+Report Links             = COUNTROWS ( 'Report Cube' )
+Report Dependency Depth  = MIN ( 'Report Dependency'[Depth] )
+
+// ---- titles that change with the selection ----
+Selected Cube Title =
+VAR n = COUNTROWS ( VALUES ( 'Cube'[CubeLabel] ) )
+RETURN IF ( n = 1, SELECTEDVALUE ( 'Cube'[CubeLabel] ), "Pick one cube in the slicer" )
+
+Selected Report Title =
+IF ( HASONEVALUE ( 'Report'[ReportName] ), SELECTEDVALUE ( 'Report'[ReportName] ), "Pick one report in the slicer" )
+
+Cycle Warning =
+IF ( SELECTEDVALUE ( 'Cube'[InCycle] ) = TRUE (), "⚠ This cube is part of a circular reference", BLANK () )
